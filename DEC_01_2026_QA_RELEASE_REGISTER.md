@@ -45,5 +45,5 @@ This is a **review branch**, not a production rollout. Existing live customer da
 9. Confirm archived, completed or cancelled work does not appear as overdue.
 10. Confirm no operation changes live production without explicit branch merge and deployment.
 
-## Calendar sync design
-Recommended approach: Google Cloud OAuth 2.0 authorization-code flow, secure token handling in server functions, each employee connects their own calendar, one-way ORBIT→Google as the first release, stable external event ID mapping, and later opt-in two-way conflict resolution. **Do not place refresh tokens or client secrets in browser JavaScript or GitHub.**
+## Calendar sync design — confirmed 1 December 2026
+One shared Google Calendar → ORBIT only. Administrator authorises read-only access once. Authorised team members initiate imports using Sync now. No automatic refresh, scheduled imports or background synchronisation. Use calendar ID and event ID for idempotent imports; preserve ORBIT-owned customer links and notes, handle cancellations and recurring events, and protect private event details. Secure tokens server-side. Show last successful sync and imported/updated/cancelled counts. OAuth and live sync are not yet implemented.
