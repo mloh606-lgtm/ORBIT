@@ -13,7 +13,7 @@
   <button class="tab active" data-view="overview">Overview</button><button class="tab" data-view="projects">Projects</button><button class="tab" data-view="decisions">Decisions</button><button class="tab" data-view="report">Report</button>
  </div>
  <div class="controls"><label for="customerFilter" class="small muted">Customer / project</label><select id="customerFilter"><option value="">All customers and internal work</option></select><label for="ownerFilter" class="small muted">Owner</label><select id="ownerFilter"><option value="">All owners</option></select></div>
- <div id="dashboard"></div>
+ <div id="dashboard"></div><div id="orbitTaskDialog" class="hidden" style="position:fixed;inset:0;background:#172239bb;z-index:999;display:grid;place-items:center;padding:18px" role="dialog" aria-modal="true"><div class="panel" style="width:min(580px,100%);max-height:85vh;overflow:auto"><button id="closeOrbitTask" class="button" style="float:right">Close</button><div id="orbitTaskBody"></div></div></div>
  <p class="footer">Figures come from Orbit's shared activities and customer records. An overdue task or blocker is an operational warning, not an AI prediction. Projects are represented by customer-linked activities until Orbit has a separate project register.</p>
  <nav class="bottom"><button data-view="overview" class="active"><span>◉</span>Today</button><button data-view="projects"><span>▤</span>Projects</button><button data-view="decisions"><span>⚑</span>Decisions</button><button data-view="report"><span>▧</span>Report</button></nav>
 </div>
@@ -24,7 +24,7 @@ const $=id=>document.getElementById(id), h=v=>String(v??'').replace(/[&<>"']/g,c
 const COLORS=['#7762D9','#E8954F','#26A99B','#DE6C95','#4E8DD7'];
 const today=()=>{let d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const dateLabel=v=>{if(!v)return 'Not set';const d=new Date(v+'T12:00:00');return isNaN(d)?String(v):d.toLocaleDateString('en-MY',{day:'numeric',month:'short'})};
-let client,user,workspace,roster=[],view='overview',customerId='',ownerId='',timer,updatedAt='';
+let client,user,workspace,roster=[],view='overview',customerId='',ownerId='',timer,updatedAt='',dashboardFilter='all';
 const done=a=>a.status==='Done'||a.stage==='Done';
 const cancelled=a=>a.status==='Cancelled'||a.stage==='Cancelled';
 const task=a=>['To-do','Deadline','Follow-up'].includes(a.type);
@@ -39,13 +39,13 @@ const tag=(txt,tone='')=>'<span class="pill '+tone+'">'+h(txt)+'</span>';
 const noData=text=>'<p class="empty">'+h(text)+'</p>';
 const card=(title,body)=>'<section class="panel"><h2>'+title+'</h2>'+body+'</section>';
 function rows(){return workspace.activities.filter(a=>(!customerId||a.customerId===customerId)&&(!ownerId||a.ownerId===ownerId||(!a.ownerId&&a.createdBy===ownerId)))}
-function taskItems(list){if(!list.length)return noData('No matching tasks.');return '<div class="list">'+list.map(a=>'<div class="item"><div><div class="title">'+h(a.title||'Untitled task')+'</div><div class="secondary">'+h(customerName(a.customerId))+' · '+h(ownerName(a.ownerId||a.createdBy))+' · '+h(dateLabel(a.date))+'</div></div>'+tag(blocked(a)?'Blocked':late(a)?'Overdue':a.priority||a.stage||'Open',blocked(a)||late(a)?'danger':critical(a)?'warning':'')+'</div>').join('')+'</div>'}
-function kpis(m){const items=[['Open work',m.open,'Active tasks',''],['Overdue',m.late,'Past due date',m.late?'bad':''],['Blocked',m.blocked,'Flagged / dependent',m.blocked?'warn':''],['Completion',m.rate===null?'—':m.rate+'%',m.tasks+' tasks recorded','']];return '<div class="grid">'+items.map(([label,v,sub,cl])=>'<section class="panel kpi '+cl+'"><div class="label">'+label+'</div><div class="number">'+v+'</div><div class="sub">'+h(sub)+'</div></section>').join('')+'</div>'}
+function taskItems(list){if(!list.length)return noData('No matching tasks.');return '<div class="list">'+list.map(a=>'<button class="item" data-task-detail="'+h(a.id)+'" style="width:100%;text-align:left;border:0;cursor:pointer"><div><div class="title">'+h(a.title||'Untitled task')+'</div><div class="secondary">'+h(customerName(a.customerId))+' · '+h(ownerName(a.ownerId||a.createdBy))+' · '+h(dateLabel(a.startDate||a.date))+' to '+h(dateLabel(a.date))+'</div><div class="small muted">'+h(a.priority||'Normal')+' priority · '+h(a.storyPoints||0)+' effort points</div></div>'+tag(blocked(a)?'Blocked':late(a)?'Overdue':a.priority||a.stage||'Open',blocked(a)||late(a)?'danger':critical(a)?'warning':'')+'</button>').join('')+'</div>'}
+function kpis(m){const items=[['Open work',m.open,'Active tasks',''],['Overdue',m.late,'Past due date',m.late?'bad':''],['Blocked',m.blocked,'Flagged / dependent',m.blocked?'warn':''],['Completion',m.rate===null?'—':m.rate+'%',m.tasks+' tasks recorded','']];return '<div class="grid">'+items.map(([label,v,sub,cl])=>'<button class="panel kpi '+cl+'" data-kpi="'+label+'" style="text-align:left;cursor:pointer"><div class="label">'+label+'</div><div class="number">'+v+'</div><div class="sub">'+h(sub)+'</div></button>').join('')+'</div>'}
 function progress(m){return '<div class="ring" style="--pct:'+(m.rate??0)+'%"><div class="inner">'+(m.rate===null?'—':m.rate+'%')+'</div></div><p class="small muted" style="text-align:center">'+m.done+' completed of '+m.tasks+' tasks</p>'}
 function overview(list,m){
  const problems=list.filter(a=>blocked(a)||late(a)).sort((a,b)=>Number(blocked(b))-Number(blocked(a))||String(a.date).localeCompare(String(b.date))).slice(0,6);
  const upcoming=list.filter(a=>open(a)&&a.date>=today()).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,6);
- return kpis(m)+'<div class="content"><div class="stack">'+card('Early warnings',problems.length?taskItems(problems):noData('No overdue or blocked work in the selected records.'))+card('Next commitments',upcoming.length?taskItems(upcoming):noData('No upcoming commitments in the selected records.'))+'</div><div class="stack">'+card('Delivery completion',progress(m))+card('Where to focus',m.blocked||m.late?'<p class="small">Start with '+(m.blocked?m.blocked+' blocked item(s)':'')+(m.blocked&&m.late?' and ':'')+(m.late?m.late+' overdue item(s)':'')+'. Assign an owner and next action in the full workspace.</p>':noData('No exceptions identified from task dates and blocked flags.'))+'</div></div>';
+ const wave=[1,2,3,7].map(d=>{const dt=new Date(today()+'T12:00:00');dt.setDate(dt.getDate()+d);const key=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');const n=list.filter(a=>open(a)&&task(a)&&a.date===key).length;return '<button class="button" data-due="'+key+'">T-'+d+' · '+n+'</button>'}).join(' ');return kpis(m)+card('Overdue train approaching', '<p class="small muted">Work due in 1, 2, 3 and 7 days. Tap a count to inspect.</p><div style="display:flex;flex-wrap:wrap;gap:8px">'+wave+'</div>')+'<div class="content"><div class="stack">'+card('Early warnings',problems.length?taskItems(problems):noData('No overdue or blocked work in the selected records.'))+card('Next commitments',upcoming.length?taskItems(upcoming):noData('No upcoming commitments in the selected records.'))+'</div><div class="stack">'+card('Delivery completion',progress(m))+card('Where to focus',m.blocked||m.late?'<p class="small">Start with '+(m.blocked?m.blocked+' blocked item(s)':'')+(m.blocked&&m.late?' and ':'')+(m.late?m.late+' overdue item(s)':'')+'. Assign an owner and next action in the full workspace.</p>':noData('No exceptions identified from task dates and blocked flags.'))+'</div></div>';
 }
 function projects(list){
  const groups=new Map();
@@ -103,12 +103,18 @@ async function boot(){
  await reload();$('security').classList.add('hidden');$('app').classList.remove('hidden');
  timer=setInterval(()=>reload().catch(e=>{$('status').textContent='Sync interrupted: '+e.message}),30000);
 }
+$('closeOrbitTask').addEventListener('click',()=>$('orbitTaskDialog').classList.add('hidden'));
+function openTaskDetails(a){$('orbitTaskBody').innerHTML='<h2>'+h(a.title)+'</h2><p>'+h(a.type||'Task')+' · '+h(a.status||a.stage||'Open')+'</p><p><strong>Start:</strong> '+h(dateLabel(a.startDate||a.date))+' · <strong>Due:</strong> '+h(dateLabel(a.date))+'</p><p><strong>Priority:</strong> '+h(a.priority||'Normal')+' · <strong>Effort:</strong> '+h(a.storyPoints||0)+' story points</p><p><strong>Lead:</strong> '+h(ownerName(a.ownerId||a.createdBy))+(a.coLeadId?' · <strong>Co-lead:</strong> '+h(ownerName(a.coLeadId)):'')+'</p><p style="white-space:pre-wrap">'+h(a.notes||'No instructions recorded')+'</p><p class="small muted">To reschedule or change work, open the task in the full ORBIT workspace. Only its creator can edit.</p><a class="button primary" href="./index.html">Open ORBIT</a>';$('orbitTaskDialog').classList.remove('hidden')}
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.view;render();window.scrollTo({top:0,behavior:'smooth'})}));
 $('customerFilter').addEventListener('change',e=>{customerId=e.target.value;render()});
 $('ownerFilter').addEventListener('change',e=>{ownerId=e.target.value;render()});
 $('refresh').addEventListener('click',()=>reload().catch(e=>alert(e.message)));
 $('dashboard').addEventListener('click',e=>{
- if(e.target.closest('[data-filter]')){customerId=e.target.closest('[data-filter]').dataset.filter;$('customerFilter').value=customerId;view='overview';render();window.scrollTo({top:0,behavior:'smooth'})}
+ if(e.target.closest('[data-task-detail]')){const a=workspace.activities.find(x=>x.id===e.target.closest('[data-task-detail]').dataset.taskDetail);if(a)openTaskDetails(a);return}
+  if(e.target.closest('[data-kpi]')){const k=e.target.closest('[data-kpi]').dataset.kpi;const list=rows().filter(a=>k==='Overdue'?late(a):k==='Blocked'?blocked(a):k==='Open work'?task(a)&&open(a):task(a)&&done(a));$('dashboard').innerHTML=card(k+' · '+list.length+' records',taskItems(list))+'<button class="button" id="backOverview">Back to dashboard</button>';return}
+  if(e.target.closest('[data-due]')){const due=e.target.closest('[data-due]').dataset.due;const list=rows().filter(a=>task(a)&&open(a)&&a.date===due);$('dashboard').innerHTML=card('Due '+h(dateLabel(due)),taskItems(list))+'<button class="button" id="backOverview">Back to dashboard</button>';return}
+  if(e.target.id==='backOverview'){render();return}
+  if(e.target.closest('[data-filter]')){customerId=e.target.closest('[data-filter]').dataset.filter;$('customerFilter').value=customerId;view='overview';render();window.scrollTo({top:0,behavior:'smooth'})}
  if(e.target.id==='printReport')window.print();
  if(e.target.id==='exportReport')csv();
 });
