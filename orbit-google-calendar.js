@@ -1,0 +1,164 @@
+/* ORBIT Calendar Google importer: additive DOM integration.
+   Only the Supabase Edge Function can pull from Google Apps Script.
+   No Google credentials or imported data are written into ORBIT workspace JSON. */
+(()=>{"use strict";
+let client=null,isAdmin=()=>false,customers=()=>[],meetings=[],projects=[],loaded=false,busy=false,lastSync="";
+let observer=null,refreshing=false,scheduled=false;
+const TZ="Asia/Kuala_Lumpur";
+const esc=(s)=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const dayFmt=new Intl.DateTimeFormat("en-CA",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"});
+const timeFmt=new Intl.DateTimeFormat("en-GB",{timeZone:TZ,hour:"2-digit",minute:"2-digit",hour12:false});
+const dateOf=(s)=>dayFmt.format(new Date(s)).split("/").reverse().join("-"); // below uses formatToParts for cross-browser consistency
+function dateKey(s){const p=dayFmt.formatToParts(new Date(s));return ["year","month","day"].map(k=>p.find(x=>x.type===k)?.value).join("-")}
+const timeOf=(s)=>timeFmt.format(new Date(s));
+const minute=60000;
+const warn=(message)=>{const el=document.getElementById("og-status");if(el)el.textContent=message;else console.warn("Google calendar",message)};
+const msg=(message)=>{warn(message);};
+function available(){return Boolean(client)}
+function visibleDays(){
+ const grid=document.querySelector("#main[data-orbit-view='calendar'] .calendar-grid");
+ if(!grid)return [];
+ return [...grid.querySelectorAll(".day[data-date]")].map(el=>({date:el.dataset.date,el}));
+}
+function eventsOnDay(day){
+ const start=new Date(day+"T00:00:00+08:00").getTime();
+ const end=start+86400000;
+ return meetings.filter(r=>new Date(r.start_at).getTime()<end&&new Date(r.end_at).getTime()>start);
+}
+function addEventToDay(el,rows){
+ const marker=document.createElement("div");marker.className="og-calendar-events";marker.style.cssText="display:grid;gap:3px;margin-top:3px;min-width:0";
+ for(const r of rows){
+  const b=document.createElement("button");b.type="button";b.className="og-event";
+  b.dataset.googleId=r.id;b.style.cssText="display:block;max-width:100%;width:100%;padding:4px 6px;text-align:left;border:1px solid #a7e4c4;border-radius:6px;background:#e7f7ef;color:#146d4b;font:600 10px/1.35 inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer";
+  b.title="Google · "+r.title;b.textContent=(r.all_day?"":timeOf(r.start_at)+" ")+r.title;
+  marker.append(b);
+ }
+ el.append(marker);
+}
+function renderOverlay(){
+ const main=document.querySelector("#main[data-orbit-view='calendar']");
+ if(!main)return;
+ const tools=main.querySelector(".calendar-tools");
+ if(tools&&!tools.querySelector("#og-controls")){
+  const block=document.createElement("div");block.id="og-controls";block.style.cssText="display:flex;align-items:center;gap:7px;flex-wrap:wrap";
+  block.innerHTML='<span style="color:#16825b;font-weight:700;font-size:11px">● Google Calendar</span>'+
+   (isAdmin()?'<button type="button" class="btn mini primary" id="og-sync">↻ Sync Now</button>':'')+
+   '<button type="button" class="btn mini" id="og-reload">Refresh</button>'+
+   '<span id="og-status" style="font-size:10px;color:#747b8e"></span>';
+  tools.prepend(block);
+  warn(lastSync|| (loaded?(meetings.length+" Google events imported"):"Loading Google calendar…"));
+ }
+ const all=visibleDays();
+ for(const {date,el} of all){
+  if(el.querySelector(".og-calendar-events"))continue;
+  const rows=eventsOnDay(date);
+  if(rows.length) addEventToDay(el,rows);
+ }
+ const agenda=main.querySelector(".side-section .side-date")?.closest(".side-section");
+ const selected=main.querySelector(".day.selected")?.dataset.date;
+ if(agenda&&selected&&!agenda.querySelector(".og-agenda")){
+  const rows=eventsOnDay(selected);
+  if(rows.length){
+   const list=document.createElement("div");list.className="og-agenda";list.style.cssText="border-top:1px solid #d8e8dd;margin-top:12px;padding-top:10px";
+   list.innerHTML='<b style="font-size:12px;color:#16825b">Google appointments</b>';
+   for(const r of rows){
+    const b=document.createElement("button");b.type="button";b.className="og-event";b.dataset.googleId=r.id;
+    b.style.cssText="display:block;width:100%;margin-top:8px;padding:9px 11px;text-align:left;background:#f1faf5;border:1px solid #d1eddd;border-radius:9px;color:#245a43;font-size:12px;cursor:pointer";
+    b.textContent=(r.all_day?"All day":timeOf(r.start_at))+" · "+r.title+
+      (r.project_id?" · "+(projects.find(p=>p.id===r.project_id)?.name||"Assigned project"):r.customer_id?" · "+(customers().find(c=>c.id===r.customer_id)?.name||"Assigned customer/project"):"");
+    list.append(b);
+   }
+   agenda.append(list);
+  }
+ }
+}
+function schedule(){
+ if(scheduled)return;scheduled=true;
+ queueMicrotask(()=>{scheduled=false;renderOverlay()});
+}
+function openModal(row){
+ if(!row)return;
+ document.getElementById("og-modal")?.remove();
+ const wrap=document.createElement("div");wrap.id="og-modal";
+ wrap.style.cssText="position:fixed;inset:0;z-index:100001;background:#0e153097;display:flex;align-items:center;justify-content:center;padding:16px";
+ const sheet=document.createElement("div");sheet.style.cssText="width:min(540px,100%);max-height:90vh;overflow:auto;background:#fff;border-radius:17px;padding:24px;color:#273049;box-shadow:0 20px 70px #0003";
+ const d=new Intl.DateTimeFormat("en-MY",{timeZone:TZ,dateStyle:"medium",timeStyle:"short"});
+ const proj=projects.map(p=>'<option value="p:'+esc(p.id)+'" '+(row.project_id===p.id?'selected':'')+'>'+esc(p.name)+'</option>').join("")+
+ customers().map(c=>'<option value="c:'+esc(c.id)+'" '+(row.customer_id===c.id?'selected':'')+'>'+esc(c.name)+' (ORBIT customer/project)</option>').join("");
+ let owners='<option value="">Not assigned</option>';
+ // Existing member slots 1 to 5, with labels supplied by current ORBIT UI where available.
+ const team=document.querySelector("#activeMember");
+ for(let i=1;i<=5;i++){const label=team?.querySelector('option[value="m'+i+'"]')?.textContent||"Team member "+i;owners+='<option value="'+i+'" '+(row.owner_slot===i?'selected':'')+'>'+esc(label)+'</option>';}
+ sheet.innerHTML='<div style="display:flex;justify-content:space-between;align-items:start;gap:12px"><div>'+
+  '<div style="color:#159361;font-size:12px;font-weight:800">GOOGLE CALENDAR · IMPORTED</div>'+
+  '<h2 style="margin:6px 0 12px;font-size:21px">'+esc(row.title)+'</h2></div>'+
+  '<button type="button" id="og-close" aria-label="Close" style="font-size:24px;background:none;border:0;cursor:pointer">×</button></div>'+
+  '<p style="font-size:13px;color:#687087">'+esc(d.format(new Date(row.start_at)))+' – '+esc(d.format(new Date(row.end_at)))+'</p>'+
+  (row.location?'<p style="font-size:12px">'+esc(row.location)+'</p>':'')+
+  '<p style="font-size:12px;color:#707589">Meeting title and time are controlled by Google. ORBIT project and internal notes remain independent.</p>'+
+  '<form id="og-form" style="display:grid;gap:12px">'+
+  '<label style="display:grid;gap:5px;font-size:12px;font-weight:700">Assign to ORBIT project<select name="project" style="width:100%;padding:11px;border:1px solid #d8dce8;border-radius:9px"><option value="">Unassigned / General calendar</option>'+proj+'</select></label>'+
+  (!projects.length?'<p style="font-size:11px;color:#a66c2a">No ORBIT project records are available yet. Create a project first to assign this meeting.</p>':'')+
+  '<label style="display:grid;gap:5px;font-size:12px;font-weight:700">Internal person responsible<select name="owner" style="width:100%;padding:11px;border:1px solid #d8dce8;border-radius:9px">'+owners+'</select></label>'+
+  '<label style="display:grid;gap:5px;font-size:12px;font-weight:700">Internal notes / follow-up<textarea name="notes" maxlength="3000" rows="3" style="width:100%;padding:11px;border:1px solid #d8dce8;border-radius:9px">'+esc(row.internal_notes)+'</textarea></label>'+
+  '<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">'+
+  (row.google_url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(row.google_url)+'" style="font-size:12px">Open original meeting ↗</a>':'<span></span>')+
+  '<button type="submit" style="background:#6955d9;color:#fff;border:0;border-radius:9px;padding:11px 18px;cursor:pointer">Save in ORBIT</button></div></form>';
+ wrap.append(sheet);document.body.append(wrap);
+ wrap.querySelector("#og-close").addEventListener("click",()=>wrap.remove());
+ wrap.addEventListener("click",e=>{if(e.target===wrap)wrap.remove()});
+ wrap.querySelector("#og-form").addEventListener("submit",async e=>{
+  e.preventDefault();const form=e.currentTarget,button=form.querySelector('[type="submit"]');
+  if(!available())return msg("Sign in to assign a meeting");
+  button.disabled=true;button.textContent="Saving…";
+  const value=form.elements.project.value;const p=value.startsWith("p:")?value.slice(2):null;
+  const c=value.startsWith("c:")?value.slice(2):null;
+  const o=Number(form.elements.owner.value)||null,n=form.elements.notes.value.slice(0,3000);
+  const {data,error}=await client.from("orbit_google_events").update({project_id:p,customer_id:c,owner_slot:o,internal_notes:n}).eq("id",row.id).select("id").single();
+  if(error||!data){button.disabled=false;button.textContent="Save in ORBIT";return alert("Assignment could not be saved: "+(error?.message||"No permission"));}
+  Object.assign(row,{project_id:p,customer_id:c,owner_slot:o,internal_notes:n});wrap.remove();renderOverlay();
+ });
+}
+async function load(){
+ if(!available()||refreshing)return;
+ refreshing=true;
+ try{
+  const [{data:ev,error:ee},{data:pr,error:pe}]=await Promise.all([
+   client.from("orbit_google_events").select("id,title,start_at,end_at,all_day,location,google_url,project_id,customer_id,owner_slot,internal_notes").eq("active",true).order("start_at").limit(7000),
+   client.from("orbit_projects").select("id,name").order("name").limit(1000)
+  ]);
+  if(ee)throw Error(ee.message);
+  meetings=ev||[];projects=pe?[]:(pr||[]);loaded=true;
+  warn(meetings.length+" imported Google meetings"+(lastSync?" · "+lastSync:""));
+  renderOverlay();
+ }catch(err){warn("Calendar import not yet configured: "+err.message)}
+ finally{refreshing=false}
+}
+async function sync(){
+ if(busy||!available())return;
+ if(!isAdmin())return msg("Only ORBIT administrators can use Sync Now");
+ busy=true;const button=document.getElementById("og-sync");if(button){button.disabled=true;button.textContent="Syncing…"}
+ try{
+  const {data,error}=await client.functions.invoke("orbit-google-sync",{body:{}});
+  if(error||!data?.ok)throw Error(data?.error||error?.message||"Unknown sync error");
+  lastSync="Last sync "+new Date(data.at).toLocaleString("en-MY",{timeZone:TZ});
+  await load();
+  warn(data.imported+" events imported; "+data.removed+" cancellations removed · "+lastSync);
+ }catch(err){warn("Sync unsuccessful: "+err.message)}
+ finally{busy=false;if(button?.isConnected){button.disabled=false;button.textContent="↻ Sync Now"}}
+}
+document.addEventListener("click",e=>{
+ const button=e.target.closest?.(".og-event,#og-sync,#og-reload");
+ if(!button)return;
+ e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+ if(button.id==="og-sync")sync();
+ else if(button.id==="og-reload")load();
+ else openModal(meetings.find(r=>r.id===button.dataset.googleId));
+},true);
+window.ORBIT_GOOGLE={
+ connect(c,admin,customerProvider){client=c;isAdmin=admin;customers=customerProvider||(()=>[]);load();if(!observer){
+   const root=document.getElementById("main");
+   if(root){observer=new MutationObserver(schedule);observer.observe(root,{childList:true,subtree:false})}
+ }}
+};
+})();
