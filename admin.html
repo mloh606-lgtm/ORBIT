@@ -51,7 +51,7 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
    <div class="top" style="margin-bottom:7px"><h2 style="margin:0">Team &amp; Personas</h2><button type="button" id="refresh">Refresh</button></div>
    <div class="tablewrap"><table><thead><tr><th>Colour / Slot</th><th>Name / Email</th><th>Persona</th><th>Status</th><th>Actions</th></tr></thead><tbody id="membersRows"></tbody></table></div>
   </section>
-<section class="panel"><div class="top" style="margin:0;align-items:center"><div><h2 style="margin:0 0 5px">Persona permissions</h2><p class="muted small" style="margin:0">View the five protected templates and create or delete custom persona drafts.</p></div><a class="btn" href="./personas.html">Manage personas →</a></div></section>  <section class="panel"><h2>Password recovery</h2><p class="muted small">Use <strong>Send recovery email</strong> beside an active member. Only the recipient can open their secure link and choose a new password. The administrator cannot read the old or new password. If recovery links return to the wrong page, add <code>https://unrivaled-concha-0ac9ab.netlify.app/reset-password.html</code> to Supabase Auth → URL Configuration → Redirect URLs.</p></section>
+<section class="panel"><div class="top" style="margin:0;align-items:center"><div><h2 style="margin:0 0 5px">Persona permissions</h2><p class="muted small" style="margin:0">View the five protected templates and create or delete custom persona drafts.</p></div><a class="btn" href="./personas.html">Manage personas →</a></div></section>  <section class="panel"><h2>Password recovery</h2><p class="muted small">Use <strong>Send recovery email</strong> beside an active member. Only the recipient can open their secure link and choose a new password. The administrator cannot read the old or new password. If recovery links return to the wrong page, add <code>https://orbit.mloh606.workers.dev/reset-password.html</code> to Supabase Auth → URL Configuration → Redirect URLs.</p></section>
   <section class="panel"><h2>About sign-in and access</h2>
    <p class="muted small">Every colleague uses their own Supabase account; Orbit never sees or stores passwords. Admins may authorise, deactivate or remove email addresses. Removed or deactivated accounts immediately lose database access, although any data previously downloaded to their own device cannot be remotely erased. All active users share the same customer records and tasks; Administrator access includes system governance. The remaining detailed persona restrictions are not yet fully enforced across all modules.</p>
   </section>
@@ -62,7 +62,7 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
 <script>
 (()=>{'use strict';
  const cfg=window.ORBIT_CONFIG||{}, COLORS=['#7762D9','#E8954F','#26A99B','#DE6C95','#4E8DD7'];
- const SITE='https://unrivaled-concha-0ac9ab.netlify.app/';
+ const SITE=new URL('./',window.location.href).href;
  const $=id=>document.getElementById(id);
  let client=null,me='',members=[],editing='';
  function escapeText(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
