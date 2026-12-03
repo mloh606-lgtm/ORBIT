@@ -13,7 +13,9 @@ Deno.serve(async req=>{
   const auth=createClient(url,anon);
   const {data:{user},error:authError}=await auth.auth.getUser(jwt);
   if(authError||!user?.email)return json({error:"Invalid session"},401);
-  const adminDb=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||anon,{auth:{persistSession:false,autoRefreshToken:false}});
+  // The signed-in user's RLS policy allows reading their own allowlist role.
+  // Keep the service role reserved for the atomic calendar import.
+  const adminDb=createClient(url,anon,{global:{headers:{Authorization:"Bearer "+jwt}},auth:{persistSession:false,autoRefreshToken:false}});
   const {data:member,error:memberError}=await adminDb.from("orbit_allowed_emails").select("role,is_active").eq("email",user.email.toLowerCase()).single();
   if(memberError||!member?.is_active||member.role!=="admin")return json({error:"Only ORBIT administrators may synchronise Google Calendar"},403);
   if(!gasUrl||!secret||!service)return json({error:"Google Calendar bridge is not configured on Supabase"},503);
