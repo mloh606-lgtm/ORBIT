@@ -37,7 +37,7 @@ const $=id=>document.getElementById(id), h=v=>String(v??'').replace(/[&<>"']/g,c
 const COLORS=['#7762D9','#E8954F','#26A99B','#DE6C95','#4E8DD7'];
 const today=()=>{let d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const dateLabel=v=>{if(!v)return 'Not set';const d=new Date(v+'T12:00:00');return isNaN(d)?String(v):d.toLocaleDateString('en-MY',{day:'numeric',month:'short'})};
-let client,user,workspace,signedInMember='',roster=[],view='overview',customerId='',ownerId='',timer,updatedAt='',dashboardFilter='all';
+let client,user,workspace,signedInMember='',roster=[],view='overview',customerId='',ownerId='',timer,updatedAt='',dashboardFilter='all',googleMeetings=[];
 const done=a=>a.status==='Done'||a.stage==='Done';
 const cancelled=a=>a.status==='Cancelled'||a.stage==='Cancelled';
 const task=a=>['To-do','Deadline','Follow-up'].includes(a.type);
@@ -69,7 +69,11 @@ function projects(list){
  for(const a of list){let g=groups.get(a.customerId||'');if(g)g.items.push(a)}
  let values=[...groups.values()].filter(g=>g.items.length||customerId);
  if(!values.length)return card('Customer / project status',noData('No customer-linked work yet. Add a customer and its activities in Orbit to build this view.'));
- return '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))">'+values.map(g=>{const m=metrics(g.items);let due=g.items.filter(a=>task(a)&&open(a)).sort((a,b)=>a.date.localeCompare(b.date))[0];return '<section class="panel"><div class="section-head"><h2>'+h(g.name)+'</h2>'+tag(m.blocked?'Attention':m.late?'Late':m.open?'Active':'Clear',m.blocked||m.late?'danger':m.open?'warning':'success')+'</div><div class="small muted">'+m.done+' completed · '+m.open+' open · '+m.late+' overdue</div><div class="progress"><span style="width:'+(m.rate??0)+'%"></span></div><p class="small">Completion: <strong>'+(m.rate===null?'No task data':m.rate+'%')+'</strong></p><p class="small muted">Next due: '+(due?h(dateLabel(due.date)):'—')+'</p><button class="link" data-filter="'+h(g.id)+'">View these tasks →</button></section>'}).join('')+'</div>';
+ return '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))">'+values.map(g=>{const m=metrics(g.items);let due=g.items.filter(a=>task(a)&&open(a)).sort((a,b)=>a.date.localeCompare(b.date))[0];return '<section class="panel"><div class="section-head"><h2>'+h(g.name)+'</h2>'+tag(m.blocked?'Attention':m.late?'Late':m.open?'Active':'Clear',m.blocked||m.late?'danger':m.open?'warning':'success')+'</div><div class="small muted">'+m.done+' completed · '+m.open+' open · '+m.late+' overdue</div><div class="progress"><span style="width:'+(m.rate??0)+'%"></span></div><p class="small">Completion: <strong>'+(m.rate===null?'No task data':m.rate+'%')+'</strong></p><p class="small muted">Next due: '+(due?h(dateLabel(due.date)):'—')+'</p><button class="link" data-filter="'+h(g.id)+'">View these tasks →</button>'+
+ (googleMeetings.filter(e=>e.customer_id===g.id).length?'<div style="border-top:1px solid #e6e8f1;padding-top:10px;margin-top:12px"><strong style="font-size:12px">Google meetings assigned to this project</strong>'+
+ googleMeetings.filter(e=>e.customer_id===g.id).sort((a,b)=>a.start_at.localeCompare(b.start_at)).slice(0,8).map(e=>
+ '<p class="small" style="margin:9px 0"><span style="color:#16835b">●</span> '+h(e.title)+'<br><span class="muted">'+h(new Date(e.start_at).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur',dateStyle:'medium',timeStyle:'short'}))+'</span></p>').join('')+
+ '</div>':'')+'</section>'}).join('')+'</div>';
 }
 function decisions(list,m){
  const actions=list.filter(a=>task(a)&&open(a)&&(blocked(a)||late(a)||critical(a))).sort((a,b)=>Number(blocked(b))-Number(blocked(a))||Number(late(b))-Number(late(a))||String(a.date).localeCompare(String(b.date)));
@@ -92,10 +96,10 @@ async function reload(){
  const email=String(user.email||'').toLowerCase();
  const {data:membership,error:me}=await client.from('orbit_allowed_emails').select('is_active,member_slot').eq('email',email).maybeSingle();
  if(me||!membership?.is_active)throw Error('Your email is not authorised for this workspace.');
- const results=await Promise.all([client.from('orbit_workspace').select('payload,revision,updated_at').eq('id','main').single(),client.rpc('orbit_team_roster')]);
+ const results=await Promise.all([client.from('orbit_workspace').select('payload,revision,updated_at').eq('id','main').single(),client.rpc('orbit_team_roster'),client.from('orbit_google_events').select('id,title,start_at,customer_id,project_id').order('start_at').limit(5000)]);
  if(results[0].error)throw Error('Workspace read failed: '+results[0].error.message);
  if(results[1].error)throw Error('Team lookup failed: '+results[1].error.message);
- signedInMember='m'+Number(membership.member_slot);workspace=results[0].data.payload;roster=results[1].data||[];
+ signedInMember='m'+Number(membership.member_slot);workspace=results[0].data.payload;roster=results[1].data||[];googleMeetings=results[2].error?[]:results[2].data||[];
  if(!workspace||!Array.isArray(workspace.activities)||!Array.isArray(workspace.customers)||!Array.isArray(workspace.members))throw Error('Workspace data is not ready.');
  updatedAt=results[0].data.updated_at;
  const oldCustomer=customerId,oldOwner=ownerId;
