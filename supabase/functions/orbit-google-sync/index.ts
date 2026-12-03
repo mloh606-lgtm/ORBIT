@@ -29,35 +29,25 @@ Deno.serve(async req=>{
   if(payload.calendarId!=="song.recruit@gmail.com")return json({error:"Unexpected calendar"},502);
   if(payload.events.length>50000)return json({error:"Too many events"},502);
   const db=createClient(url,service,{auth:{autoRefreshToken:false,persistSession:false}});
-  const run=crypto.randomUUID();
   const rows=payload.events.map((ev:any)=>{
     if(typeof ev.id!=="string"||!ev.id||!ev.start||!ev.end)throw Error("Invalid Google event");
-    let start=String(ev.start),end=String(ev.end);
-    if(ev.allDay){start+="T00:00:00+08:00";end+="T00:00:00+08:00"}
-    const startDate=new Date(start),endDate=new Date(end);
-    if(!Number.isFinite(+startDate)||!Number.isFinite(+endDate)||endDate<=startDate)throw Error("Bad event dates");
-    return {id:payload.calendarId+"|"+ev.id,calendar_id:payload.calendarId,google_event_id:ev.id,
-      title:String(ev.title||"Busy").slice(0,300),start_at:startDate.toISOString(),end_at:endDate.toISOString(),
+    const start=ev.allDay?String(ev.start)+"T00:00:00+08:00":String(ev.start);
+    const end=ev.allDay?String(ev.end)+"T00:00:00+08:00":String(ev.end);
+    const a=new Date(start),b=new Date(end);
+    if(!Number.isFinite(+a)||!Number.isFinite(+b)||b<=a)throw Error("Invalid Google event time");
+    return {id:payload.calendarId+"|"+ev.id,google_event_id:ev.id,
+      title:String(ev.title||"Busy").slice(0,300),start_at:a.toISOString(),end_at:b.toISOString(),
       all_day:!!ev.allDay,location:String(ev.location||"").slice(0,500),description:"",
-      google_url:String(ev.url||"").slice(0,1000),last_seen_run:run,updated_at:new Date().toISOString()};
+      google_url:String(ev.url||"").slice(0,1000)};
   });
-  // Upsert only Google-owned columns: never overwrite project_id, owner_slot or internal_notes.
-  for(let n=0;n<rows.length;n+=250){
-   const {error}=await db.from("orbit_google_events").upsert(rows.slice(n,n+250),{onConflict:"id"});
-   if(error)throw Error("Import failed: "+error.message);
-  }
-  // Remove stale imported events only inside the completed snapshot window.
-  // If remote fetch failed, no deletion occurs.
-  const {data:stale,error:staleError}=await db.from("orbit_google_events").select("id")
-    .eq("calendar_id",payload.calendarId).gte("start_at",from).lt("start_at",to).neq("last_seen_run",run).limit(10000);
-  if(staleError)throw Error(staleError.message);
-  let removed=0;
-  for(let n=0;n<(stale||[]).length;n+=250){
-   const ids=stale!.slice(n,n+250).map((x:any)=>x.id);
-   const {error}=await db.from("orbit_google_events").delete().in("id",ids);
-   if(error)throw Error(error.message);
-   removed+=ids.length;
-  }
-  return json({ok:true,imported:rows.length,removed,at:new Date().toISOString(),timeZone:TZ});
+  const unique=new Set(rows.map((x:any)=>x.id));
+  if(unique.size!==rows.length)throw Error("Duplicate Google identifiers in bridge payload");
+  // Single database transaction. Only Google-managed fields are replaced;
+  // project_id, customer_id, owner_slot, and internal_notes always survive updates.
+  const {data:result,error}=await db.rpc("orbit_apply_google_events",{
+    p_calendar_id:payload.calendarId,p_from:from,p_to:to,p_events:rows
+  });
+  if(error)throw Error("Atomic calendar import failed: "+error.message);
+  return json({ok:true,imported:result.imported,removed:result.removed,at:new Date().toISOString(),timeZone:TZ});
  }catch(e){console.error("orbit-google-sync",e);return json({error:String((e as Error).message||e)},500)}
 });
