@@ -139,11 +139,22 @@ async function sync(){
  if(!isAdmin())return msg("Only ORBIT administrators can use Sync Now");
  busy=true;const button=document.getElementById("og-sync");if(button){button.disabled=true;button.textContent="Syncing…"}
  try{
-  const {data,error}=await client.functions.invoke("orbit-google-sync",{body:{}});
-  if(error||!data?.ok)throw Error(data?.error||error?.message||"Unknown sync error");
-  lastSync="Last sync "+new Date(data.at).toLocaleString("en-MY",{timeZone:TZ});
-  await load();
-  warn(data.imported+" events imported; "+data.removed+" cancellations removed · "+lastSync);
+  let imported=0,removed=0,completed=0;
+  const stages=["Recent meetings","Upcoming 3–9 months","Upcoming 9–12 months"];
+  for(let stage=0;stage<stages.length;stage++){
+   warn("Syncing "+(stage+1)+"/"+stages.length+" · "+stages[stage]+"…");
+   if(button?.isConnected)button.textContent="Sync "+(stage+1)+"/"+stages.length;
+   const {data,error}=await client.functions.invoke("orbit-google-sync",{body:{stage}});
+   if(error||!data?.ok){
+    let detail=data?.error||error?.message||"Unknown sync error";
+    if(error?.context?.json){try{const response=await error.context.json();detail=response.error||detail}catch(_){}}
+    throw Error("Stage "+(stage+1)+"/"+stages.length+": "+detail);
+   }
+   imported+=Number(data.imported||0);removed+=Number(data.removed||0);completed++;
+   await load();
+  }
+  lastSync="Last sync "+new Date().toLocaleString("en-MY",{timeZone:TZ});
+  warn(imported+" meetings received across "+completed+" stages; "+removed+" cancellations · "+lastSync);
  }catch(err){warn("Sync unsuccessful: "+err.message)}
  finally{busy=false;if(button?.isConnected){button.disabled=false;button.textContent="↻ Sync Now"}}
 }
