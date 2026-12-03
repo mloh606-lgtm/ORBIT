@@ -96,7 +96,7 @@ async function reload(){
  const email=String(user.email||'').toLowerCase();
  const {data:membership,error:me}=await client.from('orbit_allowed_emails').select('is_active,member_slot').eq('email',email).maybeSingle();
  if(me||!membership?.is_active)throw Error('Your email is not authorised for this workspace.');
- const results=await Promise.all([client.from('orbit_workspace').select('payload,revision,updated_at').eq('id','main').single(),client.rpc('orbit_team_roster'),client.from('orbit_google_events').select('id,title,start_at,customer_id,project_id').order('start_at').limit(5000)]);
+ const results=await Promise.all([client.from('orbit_workspace').select('payload,revision,updated_at').eq('id','main').single(),client.rpc('orbit_team_roster'),client.from('orbit_google_events').select('id,title,start_at,customer_id,project_id').eq('active',true).order('start_at').limit(5000)]);
  if(results[0].error)throw Error('Workspace read failed: '+results[0].error.message);
  if(results[1].error)throw Error('Team lookup failed: '+results[1].error.message);
  signedInMember='m'+Number(membership.member_slot);workspace=results[0].data.payload;roster=results[1].data||[];googleMeetings=results[2].error?[]:results[2].data||[];
