@@ -13,6 +13,8 @@ create table if not exists public.orbit_google_events (
  project_id uuid references public.orbit_projects(id) on delete set null,
  owner_slot smallint check (owner_slot between 1 and 5),
  internal_notes text not null default '',
+ active boolean not null default true,
+ customer_id text,
  last_seen_run uuid,
  imported_at timestamptz not null default now(),
  updated_at timestamptz not null default now(),
@@ -23,7 +25,7 @@ create index if not exists orbit_google_events_range on public.orbit_google_even
 create index if not exists orbit_google_events_project on public.orbit_google_events(project_id);
 alter table public.orbit_google_events enable row level security;
 grant select on public.orbit_google_events to authenticated;
-grant update(project_id,owner_slot,internal_notes) on public.orbit_google_events to authenticated;
+grant update(project_id,customer_id,owner_slot,internal_notes) on public.orbit_google_events to authenticated;
 create policy orbit_google_events_team_read on public.orbit_google_events
 for select to authenticated using (
  (select auth.uid()) is not null
