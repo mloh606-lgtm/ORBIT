@@ -19,7 +19,7 @@ Deno.serve(async req=>{
   if(!gasUrl||!secret||!service)return json({error:"Google Calendar bridge is not configured on Supabase"},503);
   if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(gasUrl))return json({error:"Invalid Apps Script deployment URL"},503);
   const monthBack=new Date();monthBack.setUTCMonth(monthBack.getUTCMonth()-3);
-  const monthForward=new Date();monthForward.setUTCMonth(monthForward.getUTCMonth()+9);
+  const monthForward=new Date();monthForward.setUTCMonth(monthForward.getUTCMonth()+3);
   const from=monthBack.toISOString(),to=monthForward.toISOString();
   // Google Apps Script redirects output to googleusercontent.com. Fetch follows redirects.
   const response=await fetch(gasUrl,{method:"POST",headers:{"content-type":"text/plain"},body:JSON.stringify({secret,from,to}),redirect:"follow",signal:AbortSignal.timeout(50000)});
