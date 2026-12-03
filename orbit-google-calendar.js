@@ -5,6 +5,10 @@
 let client=null,isAdmin=()=>false,customers=()=>[],meetings=[],projects=[],loaded=false,busy=false,lastSync="";
 let observer=null,refreshing=false,scheduled=false;
 const TZ="Asia/Kuala_Lumpur";
+const JEV="classroom104186361625852751460@group.calendar.google.com";
+const sourceName=r=>r.calendar_id===JEV?"JEV Talent Development":"Song Recruit";
+const sourceColor=r=>r.calendar_id===JEV?"#c35b00":"#16825b";
+const sourceBg=r=>r.calendar_id===JEV?"#fff2e5":"#e7f7ef";
 const esc=(s)=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const dayFmt=new Intl.DateTimeFormat("en-CA",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"});
 const timeFmt=new Intl.DateTimeFormat("en-GB",{timeZone:TZ,hour:"2-digit",minute:"2-digit",hour12:false});
@@ -29,8 +33,8 @@ function addEventToDay(el,rows){
  const marker=document.createElement("div");marker.className="og-calendar-events";marker.style.cssText="display:grid;gap:3px;margin-top:3px;min-width:0";
  for(const r of rows){
   const b=document.createElement("button");b.type="button";b.className="og-event";
-  b.dataset.googleId=r.id;b.style.cssText="display:block;max-width:100%;width:100%;padding:4px 6px;text-align:left;border:1px solid #a7e4c4;border-radius:6px;background:#e7f7ef;color:#146d4b;font:600 10px/1.35 inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer";
-  b.title="Google · "+r.title;b.textContent=(r.all_day?"":timeOf(r.start_at)+" ")+r.title;
+  b.dataset.googleId=r.id;b.style.cssText="display:block;max-width:100%;width:100%;padding:4px 6px;text-align:left;border:1px solid "+sourceColor(r)+";border-radius:6px;background:"+sourceBg(r)+";color:"+sourceColor(r)+";font:600 10px/1.35 inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer";
+  b.title=sourceName(r)+" · "+r.title;b.textContent=(r.all_day?"":timeOf(r.start_at)+" ")+r.title;
   marker.append(b);
  }
  el.append(marker);
@@ -41,7 +45,7 @@ function renderOverlay(){
  const tools=main.querySelector(".calendar-tools");
  if(tools&&!tools.querySelector("#og-controls")){
   const block=document.createElement("div");block.id="og-controls";block.style.cssText="display:flex;align-items:center;gap:7px;flex-wrap:wrap";
-  block.innerHTML='<span style="color:#16825b;font-weight:700;font-size:11px">● Google Calendar</span>'+
+  block.innerHTML='<span style="color:#16825b;font-weight:700;font-size:11px">● Song</span> <span style="color:#c35b00;font-weight:700;font-size:11px">● JEV Talent</span>'+
    (isAdmin()?'<button type="button" class="btn mini primary" id="og-sync">↻ Sync Now</button>':'')+
    '<button type="button" class="btn mini" id="og-reload">Refresh</button>'+
    '<span id="og-status" style="font-size:10px;color:#747b8e"></span>';
@@ -63,8 +67,8 @@ function renderOverlay(){
    list.innerHTML='<b style="font-size:12px;color:#16825b">Google appointments</b>';
    for(const r of rows){
     const b=document.createElement("button");b.type="button";b.className="og-event";b.dataset.googleId=r.id;
-    b.style.cssText="display:block;width:100%;margin-top:8px;padding:9px 11px;text-align:left;background:#f1faf5;border:1px solid #d1eddd;border-radius:9px;color:#245a43;font-size:12px;cursor:pointer";
-    b.textContent=(r.all_day?"All day":timeOf(r.start_at))+" · "+r.title+
+    b.style.cssText="display:block;width:100%;margin-top:8px;padding:9px 11px;text-align:left;background:"+sourceBg(r)+";border:1px solid "+sourceColor(r)+";border-radius:9px;color:"+sourceColor(r)+";font-size:12px;cursor:pointer";
+    b.textContent=sourceName(r)+" · "+(r.all_day?"All day":timeOf(r.start_at))+" · "+r.title+
       (r.project_id?" · "+(projects.find(p=>p.id===r.project_id)?.name||"Assigned project"):r.customer_id?" · "+(customers().find(c=>c.id===r.customer_id)?.name||"Assigned customer/project"):"");
     list.append(b);
    }
@@ -90,7 +94,7 @@ function openModal(row){
  const team=document.querySelector("#activeMember");
  for(let i=1;i<=5;i++){const label=team?.querySelector('option[value="m'+i+'"]')?.textContent||"Team member "+i;owners+='<option value="'+i+'" '+(row.owner_slot===i?'selected':'')+'>'+esc(label)+'</option>';}
  sheet.innerHTML='<div style="display:flex;justify-content:space-between;align-items:start;gap:12px"><div>'+
-  '<div style="color:#159361;font-size:12px;font-weight:800">GOOGLE CALENDAR · IMPORTED</div>'+
+  '<div style="color:#159361;font-size:12px;font-weight:800">GOOGLE CALENDAR · '+esc(sourceName(row))+'</div>'+
   '<h2 style="margin:6px 0 12px;font-size:21px">'+esc(row.title)+'</h2></div>'+
   '<button type="button" id="og-close" aria-label="Close" style="font-size:24px;background:none;border:0;cursor:pointer">×</button></div>'+
   '<p style="font-size:13px;color:#687087">'+esc(d.format(new Date(row.start_at)))+' – '+esc(d.format(new Date(row.end_at)))+'</p>'+
@@ -124,7 +128,7 @@ async function load(){
  refreshing=true;
  try{
   const [{data:ev,error:ee},{data:pr,error:pe}]=await Promise.all([
-   client.from("orbit_google_events").select("id,title,start_at,end_at,all_day,location,google_url,project_id,customer_id,owner_slot,internal_notes").eq("active",true).order("start_at").limit(7000),
+   client.from("orbit_google_events").select("id,calendar_id,title,start_at,end_at,all_day,location,google_url,project_id,customer_id,owner_slot,internal_notes").eq("active",true).order("start_at").limit(7000),
    client.from("orbit_projects").select("id,name").order("name").limit(1000)
   ]);
   if(ee)throw Error(ee.message);
@@ -140,7 +144,7 @@ async function sync(){
  busy=true;const button=document.getElementById("og-sync");if(button){button.disabled=true;button.textContent="Syncing…"}
  try{
   let imported=0,removed=0,completed=0;
-  const stages=["Recent meetings","Upcoming 3–9 months","Upcoming 9–12 months"];
+  const stages=["Song · recent","Song · 3–9 months","Song · 9–12 months","JEV Talent · recent","JEV Talent · 3–9 months","JEV Talent · 9–12 months"];
   for(let stage=0;stage<stages.length;stage++){
    warn("Syncing "+(stage+1)+"/"+stages.length+" · "+stages[stage]+"…");
    if(button?.isConnected)button.textContent="Sync "+(stage+1)+"/"+stages.length;
