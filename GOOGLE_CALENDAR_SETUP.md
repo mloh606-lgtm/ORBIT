@@ -1,40 +1,33 @@
-# Google Calendar → ORBIT calendar (Apps Script bridge)
-Branch: feature/google-calendar-project-import-2026-12-03. Production is not changed by this branch.
-Google source account: song.recruit@gmail.com.
-No Google account password and no paid Google Cloud subscription are required.
+# ORBIT Google Calendar integration — Song Recruit + JEV Talent Development
 
-## 1. Supabase
-Apply the included additive Google events migrations (base and atomic-sync revisions) to project `eqjhqcculoejgsfkosyo`.
-Deploy `supabase/functions/orbit-google-sync/index.ts` as edge function `orbit-google-sync` with JWT validation.
-Set secrets in **Supabase Dashboard → Edge Functions → Secrets**:
-- `ORBIT_GAS_URL`: Web app deployment URL ending /exec
-- `ORBIT_GAS_SECRET`: long random secret, identical to the Apps Script Script Property `ORBIT_SYNC_SECRET`.
-- Supabase built-in service-role and URL keys are used only inside the Edge Function; never copy these to GitHub or browser.
+The ORBIT calendar imports read-only meeting information from two calendars:
+- Song Recruit: `song.recruit@gmail.com` (green)
+- JEV Talent Development: `classroom104186361625852751460@group.calendar.google.com` (orange)
 
-## 2. Google Apps Script (owner action)
-1. Sign into https://script.google.com using song.recruit@gmail.com.
-2. Create an Apps Script project, paste `google-apps-script/Code.gs`.
-3. Left **Services → + → Google Calendar API → Add** (advanced service). Select correct calendar account.
-4. Project Settings → Script properties → add `ORBIT_SYNC_SECRET` with a new long random secret.
-5. Deploy → New deployment → Web app → Execute as **Me** → Who has access: **Anyone** (endpoint verifies shared secret).
-6. Authorise calendar **read-only** scope. Apps Script will request permissions; review the consent screen. To enforce least privilege, add `oauthScopes: ["https://www.googleapis.com/auth/calendar.readonly","https://www.googleapis.com/auth/script.external_request"]` to Apps Script manifest, adjusting per API needs.
-7. Copy deployed /exec URL into Supabase `ORBIT_GAS_URL`; store the matching secret in Supabase (never in repository).
-Do not visit /exec and expect calendar data: only authenticated POST calls with secret succeed.
+Only authorised ORBIT administrators may click **Sync Now**. Each calendar is imported in three bounded stages (6 calls total). The rolling import window is the previous 3 months plus the next 12 months. Google owns the meeting titles/times; ORBIT stores project assignment, responsible person and internal notes separately, and resyncing preserves those internal fields. No Google password is needed.
 
-## 3. ORBIT
-Deploy the updated `index.html` on Cloudflare **only after** completing the bridge setup.
-The Calendar menu imports events into `orbit_google_events`; imported entries appear alongside existing ORBIT activities.
-Click any Google event and assign it to one existing project, select a responsible team member and add internal notes.
-Internal fields are protected from Google resynchronisation.
-Manual Sync Now is restricted to authenticated administrators.
-Google Calendar remains the source for event time/title, including rescheduling and cancellation.
+## Already installed
+- Supabase database `public.orbit_google_events` and `orbit_apply_google_events` accept both calendar IDs.
+- Supabase Edge Function `orbit-google-sync` handles `stage=0..5`; it checks the authenticated ORBIT administrator, calls Google Apps Script with the secret, and upserts only Google-owned fields.
+- ORBIT calendar integration `orbit-google-calendar.js` shows the two sources in green and orange and runs all six stages on Sync Now.
+- Existing ORBIT workspace activities are not overwritten.
 
-## 4. Acceptance tests
-- Test one meeting appears in ORBIT; repeat Sync Now and confirm no duplication.
-- Move the meeting in Google; Sync Now and confirm it moves with project assignment preserved.
-- Cancel it in Google; Sync Now and confirm it disappears.
-- Edit ORBIT internal project and note; Sync Now and confirm they persist.
-- Confirm existing ORBIT activities, projects and deadlines are unchanged.
-- Test event privacy, team/administrator role limits and Asia/Kuala_Lumpur timestamps.
-- Confirm a failed Google sync never deletes imported calendar events.
-Note: initial import covers approx. previous 3 and next 12 months; older events are not imported.
+## REQUIRED: Update Song's existing Google Apps Script deployment
+
+1. Song signs in at https://script.google.com/ with `song.recruit@gmail.com` and opens the **existing ORBIT Calendar Bridge** project.
+2. Replace the entire `Code.gs` with the current `google-apps-script/Code.gs` file in this repository. The code has a `CALENDARS` allowlist of the two calendar IDs and reads `input.calendarId` provided by ORBIT.
+3. Keep the existing `ORBIT_SYNC_SECRET` Script Property unchanged; **do not paste it into source code**.
+4. Ensure **Services → Calendar** is enabled and read-only Calendar scope is authorised.
+5. Choose **Deploy → Manage deployments → Edit** (pencil) on the existing Web App deployment; under Version choose **New version**, then **Deploy**. Execute as **Me** (Song), web app access **Anyone**; the secret protects the POST endpoint. Editing the existing deployment keeps the same `/exec` URL and existing Supabase secret.
+6. If creating a different Web App deployment instead, update Supabase Edge Function secret `ORBIT_GAS_URL` to the new `/exec` URL. The Supabase `ORBIT_GAS_SECRET` must match the GAS `ORBIT_SYNC_SECRET` Script Property.
+7. The Google Script manifest `google-apps-script/appsscript.json` specifies calendar read-only access.
+
+## Acceptance test
+
+1. Ensure the latest Cloudflare static assets are published from GitHub `main`, including the updated `index.html` and `orbit-google-calendar.js`. Refresh the browser.
+2. Open ORBIT → Calendar as an administrator, click **Sync Now**; watch stages **1/6 to 6/6**. The JEV calendar runs stages 4–6.
+3. On **4 December 2026**, JEV must show **test test test** (9 AM), **Prasarana Talent Platform Demo** (2:30 PM), and **Testing 123** (10 PM), unless Google changes these events.
+4. Repeat Sync Now and ensure no duplicates, move the Google test event and resync to ensure the time updates, and ensure ORBIT project/owner/notes remain intact.
+5. Confirm cancellations disappear, the two calendar sources are visually distinct, and existing ORBIT activities remain unchanged.
+
+**Privacy:** Calendar readers in ORBIT can view imported nonprivate meeting titles. Private events are shown as Busy. Obtain approval from calendar owners before broadly exposing calendar events to ORBIT members.
