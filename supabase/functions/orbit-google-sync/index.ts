@@ -20,14 +20,17 @@ Deno.serve(async req=>{
   if(memberError||!member?.is_active||member.role!=="admin")return json({error:"Only ORBIT administrators may synchronise Google Calendar"},403);
   if(!gasUrl||!secret||!service)return json({error:"Google Calendar bridge is not configured on Supabase"},503);
   if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(gasUrl))return json({error:"Invalid Apps Script deployment URL"},503);
-  // Import the previous 3 months and next 12 months in two bounded windows.
-  // Apps Script accepts a maximum range of 400 days per request.
+  // One bounded Google call per request; keeps the browser connection short.
+  // Stage 0 = previous 3 months to 3 months ahead; 1 = months 3-9; 2 = months 9-12.
+  const input=await req.json().catch(()=>({}));
+  const stage=Number(input?.stage ?? 0);
+  if(!Number.isInteger(stage)||stage<0||stage>2)return json({error:"Invalid sync stage"},400);
   const now=new Date();
   const atMonth=(shift:number)=>{const d=new Date(now);d.setUTCMonth(d.getUTCMonth()+shift);return d.toISOString()};
-  const windows:[string,string][]=[[atMonth(-3),atMonth(6)],[atMonth(6),atMonth(12)]];
+  const boundaries=[[-3,3],[3,9],[9,12]];
+  const [from,to]=boundaries[stage].map(atMonth);
   const db=createClient(url,service,{auth:{autoRefreshToken:false,persistSession:false}});
   let imported=0,removed=0;
-  for(const [from,to] of windows){
     // Google Apps Script redirects ContentService responses to googleusercontent.com.
     const response=await fetch(gasUrl,{method:"POST",headers:{"content-type":"text/plain"},body:JSON.stringify({secret,from,to}),redirect:"follow",signal:AbortSignal.timeout(50000)});
     if(!response.ok)return json({error:"Google bridge returned HTTP "+response.status},502);
@@ -54,7 +57,6 @@ Deno.serve(async req=>{
     if(error)throw Error("Atomic calendar import failed: "+error.message);
     imported+=Number(result?.imported||0);
     removed+=Number(result?.removed||0);
-  }
-  return json({ok:true,imported,removed,at:new Date().toISOString(),timeZone:TZ});
+  return json({ok:true,imported,removed,stage,stages:3,at:new Date().toISOString(),timeZone:TZ});
  }catch(e){console.error("orbit-google-sync",e);return json({error:String((e as Error).message||e)},500)}
 });
