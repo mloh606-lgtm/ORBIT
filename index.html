@@ -91,6 +91,7 @@ body:not(.orbit-ready) .app{display:none!important}
 <nav class="mobile-nav" id="mobileNav"></nav><div id="modalRoot"></div><div id="drawerRoot"></div><div id="toastRoot" aria-live="polite"></div>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
 <script src="./orbit-library.js?v=261210"></script><script src="orbit-config.js"></script>
+<script src="./orbit-google-calendar.js?v=261203"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script>
 (()=>{'use strict';
@@ -568,7 +569,7 @@ async function cloudOpen(){
     }
     cloudRevision=Number(row.revision);cloudBase=cloudCanonical(row.payload);
     cloudReady=true;document.body.classList.add('orbit-ready');document.getElementById('cloudAuthRoot').hidden=true;
-    cloudSetData(cloudBase);state.pulsePerson=data.activeUserId;state.view='pulse';render();cloudStatusSet('Cloud saved');
+    cloudSetData(cloudBase);state.pulsePerson=data.activeUserId;state.view='pulse';render();cloudStatusSet('Cloud saved');window.ORBIT_GOOGLE?.connect(cloudClient,()=>cloudIsAdmin);
     clearInterval(cloudSyncTimer);cloudSyncTimer=setInterval(cloudRefresh,15000);cloudClient.rpc('orbit_cookie_refresh').then(r=>{if(r.error)console.warn('Cookie ledger refresh',r.error.message)});
     // Do not automatically upload V2's local records; import only on user request.
   }catch(err){
