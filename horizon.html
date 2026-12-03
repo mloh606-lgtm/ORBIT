@@ -67,7 +67,7 @@ function projects(list){
  for(const c of workspace.customers){if(!customerId||customerId===c.id)groups.set(c.id,{name:c.name,items:[],id:c.id})}
  if(!customerId)groups.set('',{name:'Internal work',items:[],id:''});
  for(const a of list){let g=groups.get(a.customerId||'');if(g)g.items.push(a)}
- let values=[...groups.values()].filter(g=>g.items.length||customerId);
+ let values=[...groups.values()].filter(g=>g.items.length||googleMeetings.some(e=>e.customer_id===g.id)||customerId);
  if(!values.length)return card('Customer / project status',noData('No customer-linked work yet. Add a customer and its activities in Orbit to build this view.'));
  return '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))">'+values.map(g=>{const m=metrics(g.items);let due=g.items.filter(a=>task(a)&&open(a)).sort((a,b)=>a.date.localeCompare(b.date))[0];return '<section class="panel"><div class="section-head"><h2>'+h(g.name)+'</h2>'+tag(m.blocked?'Attention':m.late?'Late':m.open?'Active':'Clear',m.blocked||m.late?'danger':m.open?'warning':'success')+'</div><div class="small muted">'+m.done+' completed · '+m.open+' open · '+m.late+' overdue</div><div class="progress"><span style="width:'+(m.rate??0)+'%"></span></div><p class="small">Completion: <strong>'+(m.rate===null?'No task data':m.rate+'%')+'</strong></p><p class="small muted">Next due: '+(due?h(dateLabel(due.date)):'—')+'</p><button class="link" data-filter="'+h(g.id)+'">View these tasks →</button>'+
  (googleMeetings.filter(e=>e.customer_id===g.id).length?'<div style="border-top:1px solid #e6e8f1;padding-top:10px;margin-top:12px"><strong style="font-size:12px">Google meetings assigned to this project</strong>'+
