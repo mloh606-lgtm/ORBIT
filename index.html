@@ -569,7 +569,7 @@ async function cloudOpen(){
     }
     cloudRevision=Number(row.revision);cloudBase=cloudCanonical(row.payload);
     cloudReady=true;document.body.classList.add('orbit-ready');document.getElementById('cloudAuthRoot').hidden=true;
-    cloudSetData(cloudBase);state.pulsePerson=data.activeUserId;state.view='pulse';render();cloudStatusSet('Cloud saved');window.ORBIT_GOOGLE?.connect(cloudClient,()=>cloudIsAdmin);
+    cloudSetData(cloudBase);state.pulsePerson=data.activeUserId;state.view='pulse';render();cloudStatusSet('Cloud saved');window.ORBIT_GOOGLE?.connect(cloudClient,()=>cloudIsAdmin,()=>data.customers||[]);
     clearInterval(cloudSyncTimer);cloudSyncTimer=setInterval(cloudRefresh,15000);cloudClient.rpc('orbit_cookie_refresh').then(r=>{if(r.error)console.warn('Cookie ledger refresh',r.error.message)});
     // Do not automatically upload V2's local records; import only on user request.
   }catch(err){
