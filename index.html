@@ -222,7 +222,7 @@ function cookieJarStats(activities,person,now=Date.now(),day=localDate(new Date(
 function cookieJarGraphic(j){
  // Exact numeric label: the jar is decorative, not a capped seven-cookie sample.
  const id='cj'+uid().replace(/[^a-zA-Z0-9]/g,'');
- const score=Number(j.equivalent||0).toFixed(2).replace(/\\.00$/,'').replace(/(\\.\\d)0$/,'$1');
+ const score=Number(j.equivalent||0).toFixed(2).replace(/\.00$/,'').replace(/(\.\d)0$/,'$1');
  const total=String(j.total);
  const n=j.total?Math.max(0,Math.min(1,j.equivalent/j.total)):0;
  const fillTop=122-Math.round(n*75);
