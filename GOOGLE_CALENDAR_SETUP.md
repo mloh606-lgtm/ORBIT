@@ -4,7 +4,7 @@ Google source account: song.recruit@gmail.com.
 No Google account password and no paid Google Cloud subscription are required.
 
 ## 1. Supabase
-Apply `supabase/migrations/orbit_google_events.sql` (additive) to project `eqjhqcculoejgsfkosyo`.
+Apply the included additive Google events migrations (base and atomic-sync revisions) to project `eqjhqcculoejgsfkosyo`.
 Deploy `supabase/functions/orbit-google-sync/index.ts` as edge function `orbit-google-sync` with JWT validation.
 Set secrets in **Supabase Dashboard → Edge Functions → Secrets**:
 - `ORBIT_GAS_URL`: Web app deployment URL ending /exec
