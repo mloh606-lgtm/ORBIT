@@ -24,19 +24,23 @@ Deno.serve(async req=>{
   // Stage 0 = previous 3 months to 3 months ahead; 1 = months 3-9; 2 = months 9-12.
   const input=await req.json().catch(()=>({}));
   const stage=Number(input?.stage ?? 0);
-  if(!Number.isInteger(stage)||stage<0||stage>2)return json({error:"Invalid sync stage"},400);
+  if(!Number.isInteger(stage)||stage<0||stage>5)return json({error:"Invalid sync stage"},400);
+  const calendarIds=["song.recruit@gmail.com","classroom104186361625852751460@group.calendar.google.com"];
+  const calendarIndex=Math.floor(stage/3);
+  const calendarId=calendarIds[calendarIndex];
+  const rangeIndex=stage%3;
   const now=new Date();
   const atMonth=(shift:number)=>{const d=new Date(now);d.setUTCMonth(d.getUTCMonth()+shift);return d.toISOString()};
   const boundaries=[[-3,3],[3,9],[9,12]];
-  const [from,to]=boundaries[stage].map(atMonth);
+  const [from,to]=boundaries[rangeIndex].map(atMonth);
   const db=createClient(url,service,{auth:{autoRefreshToken:false,persistSession:false}});
   let imported=0,removed=0;
     // Google Apps Script redirects ContentService responses to googleusercontent.com.
-    const response=await fetch(gasUrl,{method:"POST",headers:{"content-type":"text/plain"},body:JSON.stringify({secret,from,to}),redirect:"follow",signal:AbortSignal.timeout(50000)});
+    const response=await fetch(gasUrl,{method:"POST",headers:{"content-type":"text/plain"},body:JSON.stringify({secret,from,to,calendarId}),redirect:"follow",signal:AbortSignal.timeout(50000)});
     if(!response.ok)return json({error:"Google bridge returned HTTP "+response.status},502);
     const payload=await response.json();
     if(payload.ok!==true||!Array.isArray(payload.events))return json({error:"Google bridge failed: "+String(payload.error||"Invalid response")},502);
-    if(payload.calendarId!=="song.recruit@gmail.com")return json({error:"Unexpected calendar"},502);
+    if(payload.calendarId!==calendarId)return json({error:"Google bridge is not updated for "+(calendarIndex===1?"JEV Talent Development":"Song Recruit")+". Update and redeploy Song’s Apps Script."},502);
     if(payload.events.length>50000)return json({error:"Too many events"},502);
     const rows=payload.events.map((ev:any)=>{
       if(typeof ev.id!=="string"||!ev.id||!ev.start||!ev.end)throw Error("Invalid Google event");
@@ -57,6 +61,6 @@ Deno.serve(async req=>{
     if(error)throw Error("Atomic calendar import failed: "+error.message);
     imported+=Number(result?.imported||0);
     removed+=Number(result?.removed||0);
-  return json({ok:true,imported,removed,stage,stages:3,at:new Date().toISOString(),timeZone:TZ});
+  return json({ok:true,imported,removed,stage,stages:6,calendarId,at:new Date().toISOString(),timeZone:TZ});
  }catch(e){console.error("orbit-google-sync",e);return json({error:String((e as Error).message||e)},500)}
 });
