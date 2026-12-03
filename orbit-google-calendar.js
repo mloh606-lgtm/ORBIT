@@ -33,8 +33,8 @@ function addEventToDay(el,rows){
  const marker=document.createElement("div");marker.className="og-calendar-events";marker.style.cssText="display:grid;gap:3px;margin-top:3px;min-width:0";
  for(const r of rows){
   const b=document.createElement("button");b.type="button";b.className="og-event";
-  b.dataset.googleId=r.id;b.style.cssText="display:block;max-width:100%;width:100%;padding:4px 6px;text-align:left;border:1px solid "+sourceColor(r)+";border-radius:6px;background:"+sourceBg(r)+";color:"+sourceColor(r)+";font:600 10px/1.35 inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer";
-  b.title=sourceName(r)+" · "+r.title;b.textContent=(r.all_day?"":timeOf(r.start_at)+" ")+r.title;
+  b.dataset.googleId=r.id;b.style.cssText="display:block;max-width:100%;width:100%;padding:4px 6px;text-align:left;border:1px solid "+sourceColor(r)+";border-radius:6px;background:"+sourceBg(r)+";color:"+sourceColor(r)+";font-family:inherit;font-size:10px;font-weight:650;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer";
+  b.title=sourceName(r)+" · "+(r.all_day?"All day":timeOf(r.start_at))+" · "+r.title;b.textContent=(r.all_day?"All day · ":timeOf(r.start_at)+" · ")+r.title;
   marker.append(b);
  }
  el.append(marker);
