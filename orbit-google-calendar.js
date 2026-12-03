@@ -2,7 +2,7 @@
    Only the Supabase Edge Function can pull from Google Apps Script.
    No Google credentials or imported data are written into ORBIT workspace JSON. */
 (()=>{"use strict";
-let client=null,isAdmin=()=>false,meetings=[],projects=[],loaded=false,busy=false,lastSync="";
+let client=null,isAdmin=()=>false,customers=()=>[],meetings=[],projects=[],loaded=false,busy=false,lastSync="";
 let observer=null,refreshing=false,scheduled=false;
 const TZ="Asia/Kuala_Lumpur";
 const esc=(s)=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -65,7 +65,7 @@ function renderOverlay(){
     const b=document.createElement("button");b.type="button";b.className="og-event";b.dataset.googleId=r.id;
     b.style.cssText="display:block;width:100%;margin-top:8px;padding:9px 11px;text-align:left;background:#f1faf5;border:1px solid #d1eddd;border-radius:9px;color:#245a43;font-size:12px;cursor:pointer";
     b.textContent=(r.all_day?"All day":timeOf(r.start_at))+" · "+r.title+
-      (r.project_id?" · "+(projects.find(p=>p.id===r.project_id)?.name||"Assigned project"):"");
+      (r.project_id?" · "+(projects.find(p=>p.id===r.project_id)?.name||"Assigned project"):r.customer_id?" · "+(customers().find(c=>c.id===r.customer_id)?.name||"Assigned customer/project"):"");
     list.append(b);
    }
    agenda.append(list);
@@ -83,7 +83,8 @@ function openModal(row){
  wrap.style.cssText="position:fixed;inset:0;z-index:100001;background:#0e153097;display:flex;align-items:center;justify-content:center;padding:16px";
  const sheet=document.createElement("div");sheet.style.cssText="width:min(540px,100%);max-height:90vh;overflow:auto;background:#fff;border-radius:17px;padding:24px;color:#273049;box-shadow:0 20px 70px #0003";
  const d=new Intl.DateTimeFormat("en-MY",{timeZone:TZ,dateStyle:"medium",timeStyle:"short"});
- const proj=projects.map(p=>'<option value="'+esc(p.id)+'" '+(row.project_id===p.id?'selected':'')+'>'+esc(p.name)+'</option>').join("");
+ const proj=projects.map(p=>'<option value="p:'+esc(p.id)+'" '+(row.project_id===p.id?'selected':'')+'>'+esc(p.name)+'</option>').join("")+
+ customers().map(c=>'<option value="c:'+esc(c.id)+'" '+(row.customer_id===c.id?'selected':'')+'>'+esc(c.name)+' (ORBIT customer/project)</option>').join("");
  let owners='<option value="">Not assigned</option>';
  // Existing member slots 1 to 5, with labels supplied by current ORBIT UI where available.
  const team=document.querySelector("#activeMember");
@@ -110,10 +111,12 @@ function openModal(row){
   e.preventDefault();const form=e.currentTarget,button=form.querySelector('[type="submit"]');
   if(!available())return msg("Sign in to assign a meeting");
   button.disabled=true;button.textContent="Saving…";
-  const p=form.elements.project.value||null,o=Number(form.elements.owner.value)||null,n=form.elements.notes.value.slice(0,3000);
-  const {data,error}=await client.from("orbit_google_events").update({project_id:p,owner_slot:o,internal_notes:n}).eq("id",row.id).select("id").single();
+  const value=form.elements.project.value;const p=value.startsWith("p:")?value.slice(2):null;
+  const c=value.startsWith("c:")?value.slice(2):null;
+  const o=Number(form.elements.owner.value)||null,n=form.elements.notes.value.slice(0,3000);
+  const {data,error}=await client.from("orbit_google_events").update({project_id:p,customer_id:c,owner_slot:o,internal_notes:n}).eq("id",row.id).select("id").single();
   if(error||!data){button.disabled=false;button.textContent="Save in ORBIT";return alert("Assignment could not be saved: "+(error?.message||"No permission"));}
-  Object.assign(row,{project_id:p,owner_slot:o,internal_notes:n});wrap.remove();renderOverlay();
+  Object.assign(row,{project_id:p,customer_id:c,owner_slot:o,internal_notes:n});wrap.remove();renderOverlay();
  });
 }
 async function load(){
@@ -121,7 +124,7 @@ async function load(){
  refreshing=true;
  try{
   const [{data:ev,error:ee},{data:pr,error:pe}]=await Promise.all([
-   client.from("orbit_google_events").select("id,title,start_at,end_at,all_day,location,google_url,project_id,owner_slot,internal_notes").order("start_at").limit(7000),
+   client.from("orbit_google_events").select("id,title,start_at,end_at,all_day,location,google_url,project_id,customer_id,owner_slot,internal_notes").order("start_at").limit(7000),
    client.from("orbit_projects").select("id,name").order("name").limit(1000)
   ]);
   if(ee)throw Error(ee.message);
@@ -153,7 +156,7 @@ document.addEventListener("click",e=>{
  else openModal(meetings.find(r=>r.id===button.dataset.googleId));
 },true);
 window.ORBIT_GOOGLE={
- connect(c,admin){client=c;isAdmin=admin;load();if(!observer){
+ connect(c,admin,customerProvider){client=c;isAdmin=admin;customers=customerProvider||(()=>[]);load();if(!observer){
    const root=document.getElementById("main");
    if(root){observer=new MutationObserver(schedule);observer.observe(root,{childList:true,subtree:false})}
  }}
