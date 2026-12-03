@@ -32,9 +32,14 @@ function eventsOnDay(day){
 function addEventToDay(el,rows){
  const marker=document.createElement("div");marker.className="og-calendar-events";marker.style.cssText="display:grid;gap:3px;margin-top:3px;min-width:0";
  for(const r of rows){
-  const b=document.createElement("button");b.type="button";b.className="og-event";
-  b.dataset.googleId=r.id;b.style.cssText="display:block;max-width:100%;width:100%;padding:4px 6px;text-align:left;border:1px solid "+sourceColor(r)+";border-radius:6px;background:"+sourceBg(r)+";color:"+sourceColor(r)+";font-family:inherit;font-size:10px;font-weight:650;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer";
-  b.title=sourceName(r)+" · "+(r.all_day?"All day":timeOf(r.start_at))+" · "+r.title;b.textContent=(r.all_day?"All day · ":timeOf(r.start_at)+" · ")+r.title;
+  const b=document.createElement("button");b.type="button";b.className="og-event event-pill";
+  b.dataset.googleId=r.id;
+  // Match native ORBIT calendar pills. Source colour belongs to the dot, not a box border.
+  b.style.cssText="display:flex;align-items:center;gap:5px;width:100%;min-width:0;padding:4px 5px;margin:0;border:0;border-radius:5px;background:rgba(225,225,238,.5);color:#4f5268;font-family:inherit;font-size:10px;font-weight:650;line-height:normal;text-align:left;cursor:pointer";
+  b.setAttribute("aria-label",sourceName(r)+" · "+(r.all_day?"All day":timeOf(r.start_at))+" · "+r.title);
+  const dot=document.createElement("span");dot.className="dot";dot.style.cssText="display:inline-block;flex:none;width:7px;height:7px;border-radius:50%;background:"+sourceColor(r);
+  const label=document.createElement("span");label.textContent=r.title;label.style.cssText="display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
+  b.append(dot,label);
   marker.append(b);
  }
  el.append(marker);
