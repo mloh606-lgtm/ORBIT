@@ -20,36 +20,41 @@ Deno.serve(async req=>{
   if(memberError||!member?.is_active||member.role!=="admin")return json({error:"Only ORBIT administrators may synchronise Google Calendar"},403);
   if(!gasUrl||!secret||!service)return json({error:"Google Calendar bridge is not configured on Supabase"},503);
   if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(gasUrl))return json({error:"Invalid Apps Script deployment URL"},503);
-  const monthBack=new Date();monthBack.setUTCMonth(monthBack.getUTCMonth()-3);
-  const monthForward=new Date();monthForward.setUTCMonth(monthForward.getUTCMonth()+3);
-  const from=monthBack.toISOString(),to=monthForward.toISOString();
-  // Google Apps Script redirects output to googleusercontent.com. Fetch follows redirects.
-  const response=await fetch(gasUrl,{method:"POST",headers:{"content-type":"text/plain"},body:JSON.stringify({secret,from,to}),redirect:"follow",signal:AbortSignal.timeout(50000)});
-  if(!response.ok)return json({error:"Google bridge returned HTTP "+response.status},502);
-  const payload=await response.json();
-  if(payload.ok!==true||!Array.isArray(payload.events))return json({error:"Google bridge failed: "+String(payload.error||"Invalid response")},502);
-  if(payload.calendarId!=="song.recruit@gmail.com")return json({error:"Unexpected calendar"},502);
-  if(payload.events.length>50000)return json({error:"Too many events"},502);
+  // Import the previous 3 months and next 12 months in two bounded windows.
+  // Apps Script accepts a maximum range of 400 days per request.
+  const now=new Date();
+  const atMonth=(shift:number)=>{const d=new Date(now);d.setUTCMonth(d.getUTCMonth()+shift);return d.toISOString()};
+  const windows:[string,string][]=[[atMonth(-3),atMonth(6)],[atMonth(6),atMonth(12)]];
   const db=createClient(url,service,{auth:{autoRefreshToken:false,persistSession:false}});
-  const rows=payload.events.map((ev:any)=>{
-    if(typeof ev.id!=="string"||!ev.id||!ev.start||!ev.end)throw Error("Invalid Google event");
-    const start=ev.allDay?String(ev.start)+"T00:00:00+08:00":String(ev.start);
-    const end=ev.allDay?String(ev.end)+"T00:00:00+08:00":String(ev.end);
-    const a=new Date(start),b=new Date(end);
-    if(!Number.isFinite(+a)||!Number.isFinite(+b)||b<=a)throw Error("Invalid Google event time");
-    return {id:payload.calendarId+"|"+ev.id,google_event_id:ev.id,
-      title:String(ev.title||"Busy").slice(0,300),start_at:a.toISOString(),end_at:b.toISOString(),
-      all_day:!!ev.allDay,location:String(ev.location||"").slice(0,500),description:"",
-      google_url:String(ev.url||"").slice(0,1000)};
-  });
-  const unique=new Set(rows.map((x:any)=>x.id));
-  if(unique.size!==rows.length)throw Error("Duplicate Google identifiers in bridge payload");
-  // Single database transaction. Only Google-managed fields are replaced;
-  // project_id, customer_id, owner_slot, and internal_notes always survive updates.
-  const {data:result,error}=await db.rpc("orbit_apply_google_events",{
-    p_calendar_id:payload.calendarId,p_from:from,p_to:to,p_events:rows
-  });
-  if(error)throw Error("Atomic calendar import failed: "+error.message);
-  return json({ok:true,imported:result.imported,removed:result.removed,at:new Date().toISOString(),timeZone:TZ});
+  let imported=0,removed=0;
+  for(const [from,to] of windows){
+    // Google Apps Script redirects ContentService responses to googleusercontent.com.
+    const response=await fetch(gasUrl,{method:"POST",headers:{"content-type":"text/plain"},body:JSON.stringify({secret,from,to}),redirect:"follow",signal:AbortSignal.timeout(50000)});
+    if(!response.ok)return json({error:"Google bridge returned HTTP "+response.status},502);
+    const payload=await response.json();
+    if(payload.ok!==true||!Array.isArray(payload.events))return json({error:"Google bridge failed: "+String(payload.error||"Invalid response")},502);
+    if(payload.calendarId!=="song.recruit@gmail.com")return json({error:"Unexpected calendar"},502);
+    if(payload.events.length>50000)return json({error:"Too many events"},502);
+    const rows=payload.events.map((ev:any)=>{
+      if(typeof ev.id!=="string"||!ev.id||!ev.start||!ev.end)throw Error("Invalid Google event");
+      const start=ev.allDay?String(ev.start)+"T00:00:00+08:00":String(ev.start);
+      const end=ev.allDay?String(ev.end)+"T00:00:00+08:00":String(ev.end);
+      const a=new Date(start),b=new Date(end);
+      if(!Number.isFinite(+a)||!Number.isFinite(+b)||b<=a)throw Error("Invalid Google event time");
+      return {id:payload.calendarId+"|"+ev.id,google_event_id:ev.id,
+        title:String(ev.title||"Busy").slice(0,300),start_at:a.toISOString(),end_at:b.toISOString(),
+        all_day:!!ev.allDay,location:String(ev.location||"").slice(0,500),description:"",
+        google_url:String(ev.url||"").slice(0,1000)};
+    });
+    if(new Set(rows.map((x:any)=>x.id)).size!==rows.length)throw Error("Duplicate Google identifiers in bridge payload");
+    // Atomic per window: Google-owned fields update while project, owner and notes persist.
+    const {data:result,error}=await db.rpc("orbit_apply_google_events",{
+      p_calendar_id:payload.calendarId,p_from:from,p_to:to,p_events:rows
+    });
+    if(error)throw Error("Atomic calendar import failed: "+error.message);
+    imported+=Number(result?.imported||0);
+    removed+=Number(result?.removed||0);
+  }
+  return json({ok:true,imported,removed,at:new Date().toISOString(),timeZone:TZ});
  }catch(e){console.error("orbit-google-sync",e);return json({error:String((e as Error).message||e)},500)}
 });
