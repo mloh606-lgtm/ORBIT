@@ -124,7 +124,7 @@ async function load(){
  refreshing=true;
  try{
   const [{data:ev,error:ee},{data:pr,error:pe}]=await Promise.all([
-   client.from("orbit_google_events").select("id,title,start_at,end_at,all_day,location,google_url,project_id,customer_id,owner_slot,internal_notes").order("start_at").limit(7000),
+   client.from("orbit_google_events").select("id,title,start_at,end_at,all_day,location,google_url,project_id,customer_id,owner_slot,internal_notes").eq("active",true).order("start_at").limit(7000),
    client.from("orbit_projects").select("id,name").order("name").limit(1000)
   ]);
   if(ee)throw Error(ee.message);
