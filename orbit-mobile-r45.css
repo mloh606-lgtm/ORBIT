@@ -1,0 +1,34 @@
+/* Harmony R4.5 — mobile interaction layer, loaded after page styles. */
+@media(max-width:900px){
+:root{--mobile-safe-bottom:env(safe-area-inset-bottom,0px);--mobile-nav-height:72px}
+html{scroll-padding-bottom:calc(var(--mobile-nav-height) + var(--mobile-safe-bottom) + 12px)}
+body{overflow-wrap:break-word}
+:where(.card,.panel,.record,.content,.shell,.pulse-layout,.pulse-side,.screenhead,.top-controls){min-width:0}
+:where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),select,textarea){font-size:16px!important;max-width:100%;scroll-margin-block:20px}
+:where(.button,.btn,.pulse-iconbtn,form button){min-height:44px}
+:where(.actionrow,.modal-actions,.modal-actions .right,.pulse-actions){flex-wrap:wrap;gap:8px}
+:where(.table-wrap,.table-scroll,.calendar-scroll,.gantt-scroll){max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
+:root[data-product="orbit"] .mobile-nav{padding-bottom:calc(7px + var(--mobile-safe-bottom));overflow-x:visible;gap:0;justify-content:space-around}
+:root[data-product="orbit"] .mobile-nav button{flex:1 1 0;min-width:0;min-height:48px;padding:5px 2px;white-space:normal;line-height:1.15}
+:root[data-product="orbit"] #orbitMorePanel:not([hidden]){display:block;position:fixed;bottom:calc(var(--mobile-nav-height) + var(--mobile-safe-bottom));left:8px;right:8px;max-height:60dvh;overflow:auto;background:#25283c;border-radius:14px;padding:12px;z-index:16;box-shadow:0 8px 30px #0005}
+:root[data-product="orbit"] #orbitMorePanel .nav-button{min-height:44px;justify-content:flex-start;text-decoration:none}
+:root[data-product="orbit"] #orbitMorePanel .nav-text,:root[data-product="orbit"] #orbitMorePanel .side-caption{display:block}
+:root[data-product="orbit"] .content{padding-bottom:calc(var(--mobile-nav-height) + var(--mobile-safe-bottom) + 24px)}
+:root[data-product="orbit"] .modal{max-height:calc(100dvh - 24px - var(--mobile-safe-bottom));overscroll-behavior:contain}
+:root[data-product="orbit"] .drawer{height:100dvh;padding-bottom:var(--mobile-safe-bottom)}
+:root[data-product="orbit"] .pulse-iconbtn{min-width:44px}
+}
+@media(max-width:730px){
+:root[data-product="foreward"] #app>.nav{padding-bottom:calc(7px + var(--mobile-safe-bottom))}
+:root[data-product="foreward"] .shell{padding-bottom:calc(96px + var(--mobile-safe-bottom))}
+:root[data-product="foreward"] #dropModal .panel{max-height:calc(100dvh - 24px - var(--mobile-safe-bottom));overflow-y:auto;overscroll-behavior:contain}
+:root[data-product="foreward"] .nav-copy{font-size:11px}
+:root[data-product="foreward"] .executive-stat{min-height:80px}
+}
+@media(max-width:480px){
+:root[data-product="orbit"] .modal-actions .right{width:100%;margin-left:0}
+:root[data-product="orbit"] .modal-actions .right>*{flex:1 1 110px}
+:root[data-product="orbit"] .pulse-actions{grid-column:2}
+:root[data-product="foreward"] .direction-track{display:flex;flex-wrap:wrap;gap:5px}
+:root[data-product="foreward"] .direction-track span{flex:1 1 75px;min-width:0}
+}
