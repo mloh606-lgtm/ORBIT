@@ -1,0 +1,18 @@
+/* ORBIT family — R4.1 Harmony. Shared interaction tokens; local layouts remain authoritative. */
+:root{--ds-font:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--ds-accent:#5846bf;--ds-focus:#5846bf;--ds-text:#252a40;--ds-muted:#626a80;--ds-surface:#fff;--ds-border:#d7dae6;--ds-control:10px;--ds-card:16px;--ds-gap:12px;--ds-touch:44px}
+:root[data-product="foreward"]{--ds-accent:#bdff59;--ds-focus:#bdff59;--ds-text:#f3f6f5;--ds-muted:#aab7c0;--ds-surface:#151c21;--ds-border:#43515b}
+body{font-family:var(--ds-font)}
+button,input,select,textarea{font-family:var(--ds-font)}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--ds-focus);outline-offset:3px}
+button:disabled{cursor:not-allowed}
+:where(.button,.btn,button.primary,button.danger){border-radius:var(--ds-control);line-height:1.35}
+:where(input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]),select,textarea){border-radius:var(--ds-control);max-width:100%;min-width:0}
+textarea{resize:vertical}
+:where(.card,.panel,.record,.metric,.stat){min-width:0}
+:where(.card,.panel,.metric){border-radius:var(--ds-card)}
+:where(.muted,.small,.hint){line-height:1.55}
+:where(.record,.notice,.request-message,.note){overflow-wrap:anywhere}
+:where(.actions,.actionrow,.top-right){row-gap:8px}
+:where(.stat strong,.metric strong,.number,.queue-count){font-variant-numeric:tabular-nums}
+@media(pointer:coarse){:where(.button,.btn,button.primary,button.danger,form button){min-height:var(--ds-touch)}:where(input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]),select,textarea){font-size:16px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
