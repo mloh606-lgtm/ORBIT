@@ -47,7 +47,7 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
  <div id="access" class="panel hide"><h2>Administrator access required</h2><p id="accessReason">Sign in to Orbit with an administrator account first.</p><a class="btn" href="./">Go to Orbit sign-in</a></div>
  <div id="adminArea" class="hide">
   <div class="stats"><div class="stat"><b id="countActive">0</b><small>Active users</small></div><div class="stat"><b id="countOpen">5</b><small>Available slots</small></div><div class="stat"><b>5</b><small>Maximum users</small></div></div>
-  <section class="panel">
+  <section class="panel"><h2>Data recovery</h2><p>Keep previous workspace revisions for recovery. Turning this off stops new snapshots; existing snapshots are retained.</p><div class="grid"><div><label><input type="checkbox" id="recoveryEnabled" disabled style="width:auto"> Enable recovery history</label><p id="recoveryStats" aria-live="polite">Loading recovery settings…</p></div><div><button type="button" class="btn" id="recoveryRefresh">Refresh recovery status</button></div></div><p id="recoveryFeedback" role="status" aria-live="polite"></p></section><section class="panel">
    <h2 id="formTitle">Add or invite a team member</h2>
    <form id="memberForm">
     <div class="grid">
@@ -109,6 +109,7 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
  function clearEdit(){
    editing='';$('memberForm').reset();$('memberEmail').readOnly=false;$('formTitle').textContent='Add or invite a team member';$('saveMember').textContent='Add member';$('cancelEdit').classList.add('hide');render();
  }
+ async function recoveryStatus(value=null){const box=$('recoveryEnabled'),feedback=$('recoveryFeedback');box.disabled=true;$('recoveryRefresh').disabled=true;try{const {data,error}=await client.rpc('orbit_recovery_status',{p_enabled:value});if(error)throw Error(error.message);box.checked=!!data.enabled;box.dataset.saved=String(box.checked);$('recoveryStats').textContent=(box.checked?'On':'Off')+' · '+data.snapshots+' snapshots · '+(Number(data.bytes)/1048576).toFixed(2)+' MB allocated';feedback.textContent=value===null?'':(box.checked?'Recovery enabled.':'Recovery paused. Existing snapshots retained.');box.disabled=false}catch(e){box.checked=box.dataset.saved==='true';feedback.textContent='Recovery settings unavailable: '+e.message;box.disabled=true}finally{$('recoveryRefresh').disabled=false}}
  async function fetchMembers(){
   const {data,error}=await client.rpc('orbit_admin_members');
   if(error)throw Error(error.message);
@@ -189,6 +190,7 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
   $('cancelEdit').addEventListener('click',clearEdit);
   $('membersRows').addEventListener('click',rowAction);
   $('refresh').addEventListener('click',()=>fetchMembers().catch(err=>message(err.message,true)));
+  $('recoveryEnabled').addEventListener('change',()=>{const box=$('recoveryEnabled');if(!box.checked&&!confirm('Pause new recovery snapshots? Existing history will be retained.')){box.checked=true;return}recoveryStatus(box.checked)});$('recoveryRefresh').onclick=()=>recoveryStatus();await recoveryStatus();
   try{await fetchMembers()}catch(err){message('Unable to load team: '+err.message,true)}
  }
  boot().catch(err=>access('Cannot start administration: '+err.message));
