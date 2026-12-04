@@ -137,7 +137,7 @@ async function load(){
  refreshing=(async()=>{try{
   const [ev,pr]=await Promise.all([
    page(()=>source.from("orbit_google_events").select("id,calendar_id,title,start_at,end_at,all_day,location,google_url,project_id,customer_id,owner_slot,internal_notes").eq("active",true).order("start_at").order("id")),
-   page(()=>source.from("orbit_projects").select("id,name").order("name").order("id")).catch(()=>null)
+   page(()=>source.rpc("orbit_project_directory").order("name").order("id")).catch(()=>null)
   ]);
   if(source!==client)return false;
   meetings=ev; if(pr!==null)projects=pr;loaded=true;
