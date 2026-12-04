@@ -1,0 +1,2 @@
+/* Shared product identity; no database or authentication settings. */
+(()=>{'use strict';const info=Object.freeze({release:'Elevate R5.1',orbit:'ORBIT',foreward:'FOREWARD'});window.ORBIT_PRODUCT=info;function apply(){document.querySelectorAll('[data-product-release]').forEach(el=>{el.textContent=(el.dataset.productRelease?el.dataset.productRelease+' · ':'')+info.release});}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',apply,{once:true});else apply();})();
