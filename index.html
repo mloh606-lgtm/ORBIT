@@ -400,7 +400,7 @@ function renderData(){return '<div class="welcome"><div><h2>Keep control of your
 
 // Five work perspectives all read and update the same customer-linked activities.
 function sprint(id){return (data.sprints||[]).find(s=>s.id===id)}
-function unfinishedDependency(a){const dep=data.activities.find(x=>x.id===a.dependsOn);return dep&&dep.status!=='Done'?dep:null}
+function unfinishedDependency(a){const dep=data.activities.find(x=>x.id===a.dependsOn);if(!dep)return null;const states=[dep.status,dep.stage].map(v=>String(v||'').trim());if(states.some(v=>/^(cancelled|canceled|archived)$/i.test(v)))return dep;return states.some(v=>/^(done|completed?|closed)$/i.test(v))?null:dep}
 function teamSelect(id,selected,empty='All team members'){return '<select class="filter-input" id="'+id+'" aria-label="Filter by task owner"><option value="all">'+empty+'</option>'+data.members.map(m=>'<option value="'+html(m.id)+'" '+(selected===m.id?'selected':'')+'>'+html(member(m.id).name)+'</option>').join('')+'</select>'}
 function customerSelect(id,selected){return '<select class="filter-input" id="'+id+'" aria-label="Filter by customer"><option value="all">All customers</option><option value="internal" '+(selected==='internal'?'selected':'')+'>Internal / no customer</option>'+data.customers.map(c=>'<option value="'+html(c.id)+'" '+(selected===c.id?'selected':'')+'>'+html(c.name)+'</option>').join('')+'</select>'}
 function workTasks(){return data.activities.filter(a=>(state.workIncludeMeetings||WORK_TYPES.includes(a.type))&&(state.workTeam==='all'||pulseEligible(a,state.workTeam))&&(state.workCustomer==='all'||(state.workCustomer==='internal'?!a.customerId:a.customerId===state.workCustomer)))}
