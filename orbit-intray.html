@@ -14,7 +14,7 @@
 </style>
 <link rel="stylesheet" href="./orbit-design-r41.css">
 <link rel="stylesheet" href="./orbit-mobile-r45.css">
-<style>.routing-options{border:1px solid #e1e3ed;border-radius:12px;padding:12px;margin:12px 0}.routing-options summary{cursor:pointer;font-weight:700}</style></head><body><main class="shell">
+<style>.routing-options{border:1px solid #e1e3ed;border-radius:12px;padding:12px;margin:12px 0}.routing-options summary{cursor:pointer;font-weight:700}</style><link rel="stylesheet" href="./orbit-access-r47.css"></head><body><a class="r47-skip" href="#r47-main">Skip to main content</a><main class="shell" id="r47-main" tabindex="-1">
 <header class="top"><div class="brand">ORBIT<small>Harmony · In-tray</small></div><nav class="links"><a href="./index.html">Team workspace</a><a href="./foreward.html">FOREWARD</a><span class="small" id="account"></span><button id="signOut" hidden>Sign out</button></nav></header>
 <section id="signIn" class="card hidden"><h2>Sign in to Orbit</h2><p class="muted">Use your existing Orbit account to view the shared In-tray.</p><form id="loginForm"><div class="field"><label for="email">Work email</label><input id="email" type="email" autocomplete="email" required placeholder="name@company.com"></div><button class="primary">Email a sign-in link</button></form></section>
 <section id="restricted" class="card hidden"><h2>Access unavailable</h2><p class="muted">Sign in using an active Orbit team account.</p></section>
@@ -59,4 +59,4 @@ $('waiting').addEventListener('submit',async e=>{
 });
 $('refresh').addEventListener('click',load);$('loginForm').addEventListener('submit',async e=>{e.preventDefault();let b=e.target.querySelector('button');b.disabled=true;let r=await client.auth.signInWithOtp({email:$('email').value.trim(),options:{emailRedirectTo:location.origin+location.pathname}});b.disabled=false;note(r.error?r.error.message:'Check your email for the sign-in link.',!!r.error)});$('signOut').addEventListener('click',async()=>{await client.auth.signOut();location.reload()});client?.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_IN')setTimeout(init,0)});init();setInterval(()=>{if(user&&!document.hidden&&!busy&&!document.querySelector('details[open]'))load()},35000);
 })();
-</script></body></html>
+</script><script src="./orbit-access-r47.js"></script></body></html>
