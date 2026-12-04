@@ -41,8 +41,8 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
 </style>
 <link rel="stylesheet" href="./orbit-design-r41.css">
 <link rel="stylesheet" href="./orbit-mobile-r45.css">
-</head><body>
-<div class="shell">
+<link rel="stylesheet" href="./orbit-access-r47.css"></head><body><a class="r47-skip" href="#r47-main">Skip to main content</a>
+<div class="shell" role="main" id="r47-main" tabindex="-1">
  <header class="top"><div class="brand"><b>✦</b> orbit <span class="muted small">/ GOVERNANCE</span></div><a class="btn" href="./">← Back to workspace</a></header>
  <section><h1>Settings &amp; Governance</h1><p class="muted">Invite team members, assign their colour, control access, and help colleagues recover their sign-in. Existing passwords cannot be viewed or recovered; members set new ones using a secure email link.</p></section>
  <div id="message" aria-live="polite">Checking administrator access…</div>
@@ -203,4 +203,4 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
  boot().catch(err=>access('Cannot start administration: '+err.message));
 })();
 </script>
-</body></html>
+<script src="./orbit-access-r47.js"></script></body></html>
