@@ -19,16 +19,16 @@
 </style>
 <link rel="stylesheet" href="./orbit-design-r41.css">
 <link rel="stylesheet" href="./orbit-mobile-r45.css">
-</head><body>
+<link rel="stylesheet" href="./orbit-access-r47.css"></head><body><a class="r47-skip" href="#app">Skip to main content</a>
 <div id="security" class="security panel"><div class="eyebrow">Orbit • Secure workspace</div><h1 id="securityTitle">Connecting to Orbit…</h1><p id="securityText" class="muted">Checking your signed-in account.</p><a class="button primary" href="./" style="display:inline-block">Go to Orbit sign-in</a></div>
-<div id="app" class="shell hidden">
+<div id="app" class="shell hidden" role="main" tabindex="-1">
  <div class="top"><div class="brand"><span class="mark">✦</span>orbit <span style="font-weight:600;font-size:12px;color:var(--muted)">MOBILE</span></div><div class="top-right"><button class="button desktop" id="refresh">↻ Refresh</button><a class="button" href="./">My day · Pulse</a></div></div>
  <header class="header"><div class="eyebrow">ORBIT · Horizon 26.12.4</div><h1 id="heading">Today's picture</h1><div class="status" id="status">Connected</div></header>
  <div class="tabs" aria-label="Dashboard views">
   <button class="tab active" data-view="overview">Overview</button><button class="tab" data-view="projects">Projects</button><button class="tab" data-view="decisions">Decisions</button><button class="tab" data-view="report">Report</button>
  </div>
  <div class="controls"><label for="customerFilter" class="small muted">Customer / project</label><select id="customerFilter"><option value="">All customers and internal work</option></select><label for="ownerFilter" class="small muted">Owner</label><select id="ownerFilter"><option value="">All owners</option></select></div>
- <div id="dashboard"></div><div id="orbitTaskDialog" class="hidden" style="position:fixed;inset:0;background:#172239bb;z-index:999;display:grid;place-items:center;padding:18px" role="dialog" aria-modal="true"><div class="panel" style="width:min(580px,100%);max-height:85vh;overflow:auto"><button id="closeOrbitTask" class="button" style="float:right">Close</button><div id="orbitTaskBody"></div></div></div>
+ <div id="dashboard"></div><div id="orbitTaskDialog" class="hidden" style="position:fixed;inset:0;background:#172239bb;z-index:999;display:grid;place-items:center;padding:18px" role="dialog" aria-modal="true" aria-label="Activity details"><div class="panel" style="width:min(580px,100%);max-height:85vh;overflow:auto"><button id="closeOrbitTask" class="button" style="float:right">Close</button><div id="orbitTaskBody"></div></div></div>
  <p class="footer">Figures come from Orbit's shared activities and customer records. An overdue task or blocker is an operational warning, not an AI prediction. Projects are represented by customer-linked activities until Orbit has a separate project register.</p>
  <nav class="bottom"><button data-view="overview" class="active"><span>◉</span>Today</button><button data-view="projects"><span>▤</span>Projects</button><button data-view="decisions"><span>⚑</span>Decisions</button><button data-view="report"><span>▧</span>Report</button></nav>
 </div>
@@ -149,4 +149,4 @@ $('dashboard').addEventListener('click',e=>{
 });
 boot().catch(e=>{$('securityTitle').textContent='Sign-in required';$('securityText').textContent=e.message});
 })();
-</script></body></html>
+</script><script>document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.getElementById('orbitTaskDialog').classList.contains('hidden'))document.getElementById('closeOrbitTask').click()});</script><script src="./orbit-access-r47.js"></script></body></html>
