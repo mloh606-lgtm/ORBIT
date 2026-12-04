@@ -3,7 +3,7 @@
    No Google credentials or imported data are written into ORBIT workspace JSON. */
 (()=>{"use strict";
 let client=null,isAdmin=()=>false,customers=()=>[],meetings=[],projects=[],loaded=false,busy=false,lastSync="";
-let observer=null,refreshing=false,scheduled=false;
+let observer=null,refreshing=null,scheduled=false,statusText="";
 const TZ="Asia/Kuala_Lumpur";
 const JEV="classroom104186361625852751460@group.calendar.google.com";
 const sourceName=r=>r.calendar_id===JEV?"JEV Talent Development":"Song Recruit";
@@ -16,7 +16,7 @@ const dateOf=(s)=>dayFmt.format(new Date(s)).split("/").reverse().join("-"); // 
 function dateKey(s){const p=dayFmt.formatToParts(new Date(s));return ["year","month","day"].map(k=>p.find(x=>x.type===k)?.value).join("-")}
 const timeOf=(s)=>timeFmt.format(new Date(s));
 const minute=60000;
-const warn=(message)=>{const el=document.getElementById("og-status");if(el)el.textContent=message;else console.warn("Google calendar",message)};
+const warn=(message)=>{statusText=message;const el=document.getElementById("og-status");if(el)el.textContent=message;else console.warn("Google calendar",message)};
 const msg=(message)=>{warn(message);};
 function available(){return Boolean(client)}
 function visibleDays(){
@@ -55,7 +55,7 @@ function renderOverlay(){
    '<button type="button" class="btn mini" id="og-reload">Refresh</button>'+
    '<span id="og-status" style="font-size:10px;color:#747b8e"></span>';
   tools.prepend(block);
-  warn(lastSync|| (loaded?(meetings.length+" Google events imported"):"Loading Google calendar…"));
+  warn(statusText||lastSync|| (loaded?(meetings.length+" Google events imported"):"Loading Google calendar…"));
  }
  const all=visibleDays();
  for(const {date,el} of all){
@@ -129,20 +129,22 @@ function openModal(row){
  });
 }
 async function load(){
- if(!available()||refreshing)return;
- refreshing=true;
- try{
-  const [{data:ev,error:ee},{data:pr,error:pe}]=await Promise.all([
-   client.from("orbit_google_events").select("id,calendar_id,title,start_at,end_at,all_day,location,google_url,project_id,customer_id,owner_slot,internal_notes").eq("active",true).order("start_at").limit(7000),
-   client.from("orbit_projects").select("id,name").order("name").limit(1000)
+ if(!available())return false;
+ if(refreshing)return refreshing;
+ const source=client;
+ const page=async(build)=>{const rows=[];for(let offset=0;offset<100000;offset+=500){const {data,error}=await build().range(offset,offset+499);if(error)throw Error(error.message);rows.push(...(data||[]));if(!data||data.length<500)return rows;}throw Error("Calendar pagination safety limit reached");};
+ refreshing=(async()=>{try{
+  const [ev,pr]=await Promise.all([
+   page(()=>source.from("orbit_google_events").select("id,calendar_id,title,start_at,end_at,all_day,location,google_url,project_id,customer_id,owner_slot,internal_notes").eq("active",true).order("start_at").order("id")),
+   page(()=>source.from("orbit_projects").select("id,name").order("name").order("id")).catch(()=>null)
   ]);
-  if(ee)throw Error(ee.message);
-  meetings=ev||[];projects=pe?[]:(pr||[]);loaded=true;
+  if(source!==client)return false;
+  meetings=ev; if(pr!==null)projects=pr;loaded=true;
   document.querySelectorAll("#main .og-calendar-events,#main .og-agenda").forEach(el=>el.remove());
   warn(meetings.length+" imported Google meetings"+(lastSync?" · "+lastSync:""));
-  renderOverlay();
- }catch(err){warn("Calendar import not yet configured: "+err.message)}
- finally{refreshing=false}
+  renderOverlay();return true;
+ }catch(err){warn("Calendar refresh failed; previous events retained: "+err.message);return false}
+ })();try{return await refreshing}finally{refreshing=null}
 }
 async function sync(){
  if(busy||!available())return;
@@ -161,10 +163,9 @@ async function sync(){
     failures.push(stages[stage]+": "+detail);continue;
    }
    imported+=Number(data.imported||0);removed+=Number(data.removed||0);completed++;
-   await load();
   }
-  lastSync="Last sync "+new Date().toLocaleString("en-MY",{timeZone:TZ});
-  await load();warn(imported+" meetings received across "+completed+"/6 stages; "+removed+" cancellations · "+lastSync+(failures.length?" · Failed: "+failures.join("; "):""));
+  if(completed===6)lastSync="Last complete sync "+new Date().toLocaleString("en-MY",{timeZone:TZ});
+  const refreshed=await load();warn(imported+" meetings received across "+completed+"/6 stages; "+removed+" cancellations · "+(lastSync||"No complete sync this session")+(failures.length?" · Failed: "+failures.join("; "):"")+(refreshed?"":" · Display refresh failed"));
  }catch(err){warn("Sync unsuccessful: "+err.message)}
  finally{busy=false;const current=document.getElementById("og-sync");if(current){current.disabled=false;current.textContent="↻ Sync Now"}}
 }
