@@ -47,16 +47,7 @@ $('waiting').addEventListener('submit',async e=>{
  if(project?.customer_id&&project.customer_id!==customerId){feedback.textContent='Select the customer associated with this project.';return}
  busy=true;btn.disabled=true;feedback.textContent='Saving assignment…';
  try{
- const w=await client.from('orbit_workspace').select('revision,payload').eq('id','main').single();if(w.error)throw Error(w.error.message);
- const payload=w.data.payload;if(!payload||!Array.isArray(payload.activities))throw Error('Workspace unavailable');
- const existing=payload.activities.find(a=>a.sourceIntrayId===item.id);
- if(!existing){
- payload.activities.push({id:'tray_'+item.id,sourceIntrayId:item.id,source:'FOREWARD',title:item.title,type:'To-do',startDate:start,date:due,time:'',customerId,projectId:project?.id||'',projectName:project?.name||'',ownerId:'m'+lead,coLeadId:co?'m'+co:'',createdBy:'m'+memberSlot,stage:'To do',status:'Planned',priority:'Normal',storyPoints:2,progress:0,sprintId:'',dependsOn:'',blocked:false,location:'',notes:[item.description||'',extra].filter(Boolean).join('\\n'),createdAt:new Date().toISOString()});
- const result=await client.rpc('orbit_write_workspace',{p_expected_revision:w.data.revision,p_payload:payload});if(result.error)throw Error(result.error.message)
- }else if(existing.ownerId!=='m'+lead||existing.projectId!==(project?.id||'')||existing.customerId!==customerId){throw Error('This request already has a saved task. Check its existing assignment in ORBIT before retrying.')}
- const u=await client.from('orbit_intray').update({status:'Organised',category:'General work',assigned_slot:lead,organised_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq('id',item.id).eq('status','In-tray').select('id');
- if(u.error)throw Error('Task saved; could not close In-tray: '+u.error.message);
- if(!u.data?.length)throw Error('Task saved; refresh to confirm In-tray status.');
+ const result=await client.rpc('orbit_route_request',{p_id:item.id,p_lead:lead,p_colead:co,p_project:project?.id||null,p_customer:customerId,p_start:start,p_due:due,p_notes:extra});if(result.error)throw Error(result.error.message);
  note('Task assigned successfully to '+(teamRoster.find(m=>Number(m.member_slot)===lead)?.display_name||'team member')+'.');
  busy=false;await load()
  }catch(err){feedback.textContent=err.message;note(err.message,true)}finally{busy=false;btn.disabled=false}
