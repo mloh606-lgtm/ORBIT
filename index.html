@@ -91,7 +91,7 @@ body:not(.orbit-ready) .app{display:none!important}
 <div id="cloudAuthRoot" class="orbit-auth-root" aria-live="polite"><div class="orbit-auth-card"><h1>Connecting Orbit…</h1></div></div>
 <div class="app">
 <aside class="sidebar"><div class="brand"><div class="brand-mark">✦</div><div>orbit<small>TEAM WORKSPACE</small></div></div><div><nav aria-label="Workspace navigation" class="nav-items" id="sidebarNav"></nav></div><div class="sidebar-footer"><div><span class="save-dot"></span><strong>Shared team workspace</strong></div>Changes are synchronised with Supabase. Keep regular JSON backups.</div></aside>
-<div class="workspace"><header class="topbar"><div><div class="eyebrow">ORBIT · Harmony R4.7</div><h1 class="page-title" id="pageTitle">Calendar</h1></div><div class="top-controls"><a class="btn mini" href="./horizon.html" title="Open project dashboards and reports">◉ Overview</a><a class="btn mini" href="./weekly-agenda.html" title="Shared weekly management agenda">▦ Weekly Agenda</a><a class="btn mini" href="./orbit-intray.html" title="Review incoming Uncategorised work from FOREWARD">▣ In-tray</a><div id="orbitCloudTools"></div><span class="label-small">View activities of</span><div class="user-control"><span class="dot" id="activeDot"></span><select aria-label="View activities of team member" id="activeMember"></select></div><button class="btn primary" data-action="add-activity">＋ <span>New activity</span></button></div></header><main class="content" id="main" tabindex="-1"></main></div>
+<div class="workspace"><header class="topbar"><div><div class="eyebrow">ORBIT · Harmony R4.8</div><h1 class="page-title" id="pageTitle">Calendar</h1></div><div class="top-controls"><a class="btn mini" href="./horizon.html" title="Open project dashboards and reports">◉ Overview</a><a class="btn mini" href="./weekly-agenda.html" title="Shared weekly management agenda">▦ Weekly Agenda</a><a class="btn mini" href="./orbit-intray.html" title="Review incoming Uncategorised work from FOREWARD">▣ In-tray</a><div id="orbitCloudTools"></div><span class="label-small">View activities of</span><div class="user-control"><span class="dot" id="activeDot"></span><select aria-label="View activities of team member" id="activeMember"></select></div><button class="btn primary" data-action="add-activity">＋ <span>New activity</span></button></div></header><main class="content" id="main" tabindex="-1"></main></div>
 </div>
 <nav class="mobile-nav" id="mobileNav" aria-label="Primary navigation"></nav><nav id="orbitMorePanel" aria-label="More navigation" hidden></nav><div id="modalRoot"></div><div id="drawerRoot"></div><div id="toastRoot" aria-live="polite"></div>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -148,7 +148,7 @@ const pulseKey=(person,date)=>person+'|'+date;
 function pulsePerson(){return state.pulsePerson||data.activeUserId||'m1'}
 function pulseEligible(a,person){return a.ownerId===person||a.coLeadId===person||(!a.ownerId&&a.createdBy===person)}
 function pulseOpen(a){return ![a.status,a.stage].some(v=>/^(done|completed?|closed|cancelled|canceled|archived)$/i.test(String(v||'').trim()))}
-function pulseTasks(person,date){return data.activities.filter(a=>pulseEligible(a,person)&&pulseOpen(a)&&(a.date<=date||Boolean(a.planDate?.[person]&&a.planDate[person]<=date))).sort((a,b)=>{
+function pulseTasks(person,date){return data.activities.filter(a=>pulseEligible(a,person)&&pulseOpen(a)&&((Boolean(a.date)&&a.date<=date)||Boolean(a.planDate?.[person]&&a.planDate[person]<=date))).sort((a,b)=>{
  const k=pulseKey(person,date),ra=a.planOrder?.[k],rb=b.planOrder?.[k];
  if(Number.isFinite(ra)&&Number.isFinite(rb))return ra-rb;
  if(Number.isFinite(ra))return -1;if(Number.isFinite(rb))return 1;
@@ -268,7 +268,7 @@ state.pulseFilter='all';
 function pulseFilterMatch(a,date,filter){return filter==='all'||(filter==='attention'&&(a.blocked||a.priority==='Critical'))||(filter==='overdue'&&Boolean(a.date)&&a.date<date)}
 function renderPulse(){
  const person=pulsePerson(),date=state.pulseDate,items=pulseTasks(person,date),mine=data.activeUserId;
- const all=data.activities.filter(a=>pulseEligible(a,person)&&pulseOpen(a)),overdue=all.filter(a=>a.date<date).length,critical=items.filter(a=>a.priority==='Critical'||a.blocked).length;
+ const all=data.activities.filter(a=>pulseEligible(a,person)&&pulseOpen(a)),overdue=all.filter(a=>Boolean(a.date)&&a.date<date).length,critical=items.filter(a=>a.priority==='Critical'||a.blocked).length;
  const unread=data.activities.filter(a=>pulseOpen(a)&&pulseEligible(a,mine)).flatMap(a=>(a.nudges||[]).filter(n=>n.to===mine&&pulseVisible(n)).map(n=>({a,n})));
  const filter=state.pulseFilter||'all',visible=items.filter(a=>pulseFilterMatch(a,date,filter)),next=items.find(a=>!a.blocked);
  const todayName=date===TODAY?'Today':niceDate(date,{weekday:'short',day:'numeric',month:'short'});
