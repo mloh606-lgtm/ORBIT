@@ -55,6 +55,7 @@ function renderOverlay(){
    '<button type="button" class="btn mini" id="og-reload">Refresh</button>'+
    '<span id="og-status" style="font-size:10px;color:#747b8e"></span>';
   tools.prepend(block);
+  const syncButton=block.querySelector("#og-sync");if(syncButton&&busy){syncButton.disabled=true;syncButton.textContent="Syncing…";}
   warn(statusText||lastSync|| (loaded?(meetings.length+" Google events imported"):"Loading Google calendar…"));
  }
  const all=visibleDays();
@@ -125,7 +126,7 @@ function openModal(row){
   const o=Number(form.elements.owner.value)||null,n=form.elements.notes.value.slice(0,3000);
   const {data,error}=await client.from("orbit_google_events").update({project_id:p,customer_id:c,owner_slot:o,internal_notes:n}).eq("id",row.id).select("id").single();
   if(error||!data){button.disabled=false;button.textContent="Save in ORBIT";return alert("Assignment could not be saved: "+(error?.message||"No permission"));}
-  Object.assign(row,{project_id:p,customer_id:c,owner_slot:o,internal_notes:n});wrap.remove();renderOverlay();
+  Object.assign(row,{project_id:p,customer_id:c,owner_slot:o,internal_notes:n});wrap.remove();document.querySelectorAll("#main .og-agenda").forEach(el=>el.remove());renderOverlay();
  });
 }
 async function load(){
@@ -155,8 +156,8 @@ async function sync(){
   const stages=["Song · recent","Song · 3–9 months","Song · 9–12 months","JEV Talent · recent","JEV Talent · 3–9 months","JEV Talent · 9–12 months"];
   for(let stage=0;stage<stages.length;stage++){
    warn("Syncing "+(stage+1)+"/"+stages.length+" · "+stages[stage]+"…");
-   if(button?.isConnected)button.textContent="Sync "+(stage+1)+"/"+stages.length;
-   const {data,error}=await client.functions.invoke("orbit-google-sync",{body:{stage}});
+   const current=document.getElementById("og-sync");if(current){current.disabled=true;current.textContent="Sync "+(stage+1)+"/"+stages.length;}
+   let data,error;try{({data,error}=await client.functions.invoke("orbit-google-sync",{body:{stage}}));}catch(err){failures.push(stages[stage]+": "+(err.message||"Connection failed"));continue;}
    if(error||!data?.ok){
     let detail=data?.error||error?.message||"Unknown sync error";
     if(error?.context?.json){try{const response=await error.context.json();detail=response.error||detail}catch(_){}}
