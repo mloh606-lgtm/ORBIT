@@ -138,6 +138,7 @@ async function load(){
   ]);
   if(ee)throw Error(ee.message);
   meetings=ev||[];projects=pe?[]:(pr||[]);loaded=true;
+  document.querySelectorAll("#main .og-calendar-events,#main .og-agenda").forEach(el=>el.remove());
   warn(meetings.length+" imported Google meetings"+(lastSync?" · "+lastSync:""));
   renderOverlay();
  }catch(err){warn("Calendar import not yet configured: "+err.message)}
@@ -148,7 +149,7 @@ async function sync(){
  if(!isAdmin())return msg("Only ORBIT administrators can use Sync Now");
  busy=true;const button=document.getElementById("og-sync");if(button){button.disabled=true;button.textContent="Syncing…"}
  try{
-  let imported=0,removed=0,completed=0;
+  let imported=0,removed=0,completed=0;const failures=[];
   const stages=["Song · recent","Song · 3–9 months","Song · 9–12 months","JEV Talent · recent","JEV Talent · 3–9 months","JEV Talent · 9–12 months"];
   for(let stage=0;stage<stages.length;stage++){
    warn("Syncing "+(stage+1)+"/"+stages.length+" · "+stages[stage]+"…");
@@ -157,15 +158,15 @@ async function sync(){
    if(error||!data?.ok){
     let detail=data?.error||error?.message||"Unknown sync error";
     if(error?.context?.json){try{const response=await error.context.json();detail=response.error||detail}catch(_){}}
-    throw Error("Stage "+(stage+1)+"/"+stages.length+": "+detail);
+    failures.push(stages[stage]+": "+detail);continue;
    }
    imported+=Number(data.imported||0);removed+=Number(data.removed||0);completed++;
    await load();
   }
   lastSync="Last sync "+new Date().toLocaleString("en-MY",{timeZone:TZ});
-  warn(imported+" meetings received across "+completed+" stages; "+removed+" cancellations · "+lastSync);
+  await load();warn(imported+" meetings received across "+completed+"/6 stages; "+removed+" cancellations · "+lastSync+(failures.length?" · Failed: "+failures.join("; "):""));
  }catch(err){warn("Sync unsuccessful: "+err.message)}
- finally{busy=false;if(button?.isConnected){button.disabled=false;button.textContent="↻ Sync Now"}}
+ finally{busy=false;const current=document.getElementById("og-sync");if(current){current.disabled=false;current.textContent="↻ Sync Now"}}
 }
 document.addEventListener("click",e=>{
  const button=e.target.closest?.(".og-event,#og-sync,#og-reload");
