@@ -48,8 +48,8 @@ $('waiting').addEventListener('submit',async e=>{
  const f=e.target.closest('form[data-assign]');if(!f)return;e.preventDefault();if(!admin||busy)return;
  const item=records.find(x=>x.id===f.dataset.assign),fd=new FormData(f),lead=Number(fd.get('lead')),co=Number(fd.get('colead'))||null,project=projects.find(x=>x.id===fd.get('project')),customerId=String(fd.get('customer')||''),start=String(fd.get('start')),due=String(fd.get('due')),extra=String(fd.get('notes')||'').trim();
  const feedback=f.querySelector('[data-result]'),btn=f.querySelector('button[type=submit]');
- if(!item||!lead||lead===co||!start||!due||start>due){feedback.textContent='Choose a lead, a different co-lead if needed, and valid dates.';return}
- if(project?.customer_id&&project.customer_id!==customerId){form.querySelector('.routing-options').open=true;feedback.textContent='Select the customer associated with this project.';return}
+ if(!item||!lead||lead===co||!start||!due||start>due){if(lead===co)f.querySelector('.routing-options').open=true;feedback.textContent='Choose a lead, a different co-lead if needed, and valid dates.';return}
+ if(project?.customer_id&&project.customer_id!==customerId){f.querySelector('.routing-options').open=true;feedback.textContent='Select the customer associated with this project.';return}
  busy=true;btn.disabled=true;feedback.textContent='Saving assignment…';
  try{
  const result=await client.rpc('orbit_route_request',{p_id:item.id,p_lead:lead,p_colead:co,p_project:project?.id||null,p_customer:customerId,p_start:start,p_due:due,p_notes:extra});if(result.error)throw Error(result.error.message);
