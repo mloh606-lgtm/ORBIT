@@ -100,8 +100,9 @@ body:not(.orbit-ready) .app{display:none!important}
 (()=>{'use strict';
 const STORAGE='orbit_team_organiser_v3_cloud_cache';const COLORS=['#7762D9','#E8954F','#26A99B','#DE6C95','#4E8DD7'];
 const NAV=[['pulse','✦','My day'],['choreo','↝','Choreographer'],['calendar','▦','Calendar'],['work','▤','Work perspectives'],['customers','♧','Customers'],['library','▤','Library'],['activities','☑','Activities'],['team','♙','Team'],['data','⇩','Data & backup']];
-const TODAY=localDate(new Date());let state={view:'pulse',selectedDate:TODAY,monthCursor:TODAY.slice(0,7),calendarMode:'month',teamFilter:'all',customerQuery:'',customerStatus:'all',activityQuery:'',activityFilter:'all',detailId:null,workMode:'gantt',workTeam:'all',workCustomer:'all',workAnchor:TODAY,workSpan:35,workSprint:'',workIncludeMeetings:false};let data;let sampleVisible=false;state.customerView='cards';state.customerSort='name';state.calendarHeat=false;
+let TODAY=localDate(new Date());let state={view:'pulse',selectedDate:TODAY,monthCursor:TODAY.slice(0,7),calendarMode:'month',teamFilter:'all',customerQuery:'',customerStatus:'all',activityQuery:'',activityFilter:'all',detailId:null,workMode:'gantt',workTeam:'all',workCustomer:'all',workAnchor:TODAY,workSpan:35,workSprint:'',workIncludeMeetings:false};let data;let sampleVisible=false;state.customerView='cards';state.customerSort='name';state.calendarHeat=false;
 function localDate(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function rollDay(){const next=localDate(new Date());if(next===TODAY)return false;const prior=TODAY;TODAY=next;for(const key of ['selectedDate','pulseDate','workAnchor'])if(state[key]===prior)state[key]=next;if(state.monthCursor===prior.slice(0,7))state.monthCursor=next.slice(0,7);return true}
 function localDateTime(d){return localDate(d)+'T'+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0')}
 function dateObj(s){const [y,m,d]=String(s).split('-').map(Number);return new Date(y,m-1,d||1)}
 function shiftDays(s,n){const d=dateObj(s);d.setDate(d.getDate()+n);return localDate(d)}
@@ -127,7 +128,7 @@ function commit(msg){if(msg!=='Example workspace loaded')data.isSample=false;sav
 function toast(msg){const root=document.getElementById('toastRoot');root.innerHTML='<div class="toast" role="status">'+html(msg)+'</div>';clearTimeout(toast.timer);toast.timer=setTimeout(()=>{root.innerHTML=''},2600)}
 function getItems(){return data.activities.filter(a=>state.teamFilter==='all'||a.createdBy===state.teamFilter||a.ownerId===state.teamFilter||a.coLeadId===state.teamFilter)}
 function sortedActivities(list){return [...list].sort((a,b)=>(a.date+' '+(a.time||'99:99')).localeCompare(b.date+' '+(b.time||'99:99')))}
-function isOverdue(a){return a.status!=='Done'&&a.status!=='Cancelled'&&(a.date<TODAY)}
+function isOverdue(a){return pulseOpen(a)&&!!a.date&&a.date<localDate(new Date())}
 function initial(name){return String(name).trim().slice(0,2).toUpperCase()||'?'}
 function dot(id){return '<span class="dot" style="--dot:'+html(member(id).color)+'"></span>'}
 function memberOptions(selected){return data.members.map(m=>'<option value="'+html(m.id)+'" '+(selected===m.id?'selected':'')+'>'+html(member(m.id).name)+'</option>').join('')}
@@ -137,14 +138,14 @@ function renderChrome(){document.getElementById('pageTitle').textContent=({pulse
 let orbitLastRenderView='';
 function orbitCaptureScroll(main){const sel=['.ch-pool .ch-scroll','.ch-plan .ch-scroll','.gantt-scroll','.ch-days','.ch-people','.kanban-board'];return {x:window.scrollX,y:window.scrollY,mx:main.scrollLeft,my:main.scrollTop,panels:sel.flatMap(selector=>Array.from(main.querySelectorAll(selector)).map((el,index)=>({selector,index,x:el.scrollLeft,y:el.scrollTop}))),focus:document.activeElement?.id||'',selection:(()=>{try{const e=document.activeElement;return typeof e?.selectionStart==='number'?[e.selectionStart,e.selectionEnd]:null}catch(_){return null}})()}}
 function orbitRestoreScroll(main,snap){if(!snap)return;const f=snap.focus&&document.getElementById(snap.focus);if(f&&main.contains(f)){try{f.focus({preventScroll:true});if(snap.selection)f.setSelectionRange(...snap.selection)}catch(_){}}main.scrollLeft=snap.mx;main.scrollTop=snap.my;snap.panels.forEach(p=>{const e=main.querySelectorAll(p.selector)[p.index];if(e){e.scrollLeft=p.x;e.scrollTop=p.y}});window.scrollTo({left:snap.x,top:snap.y,behavior:'instant'})}
-function render(){let main=document.getElementById('main');const snap=orbitLastRenderView===state.view?orbitCaptureScroll(main):null;orbitLastRenderView=state.view;renderChrome();main.dataset.orbitView=state.view;let banner=data.isSample?'<div class="sample-strip">✦ This workspace contains <strong>example customers and activities</strong> so you can explore it. <button data-action="clear-sample">Start with an empty workspace</button></div>':'';main.innerHTML=banner+({pulse:renderPulse,choreo:renderChoreographer,calendar:renderCalendar,work:renderWorkViews,customers:renderCustomers,activities:renderActivities,team:renderTeam,data:renderData})[state.view]();cloudBadge();orbitRestoreScroll(main,snap)}
+function render(){rollDay();let main=document.getElementById('main');const snap=orbitLastRenderView===state.view?orbitCaptureScroll(main):null;orbitLastRenderView=state.view;renderChrome();main.dataset.orbitView=state.view;let banner=data.isSample?'<div class="sample-strip">✦ This workspace contains <strong>example customers and activities</strong> so you can explore it. <button data-action="clear-sample">Start with an empty workspace</button></div>':'';main.innerHTML=banner+({pulse:renderPulse,choreo:renderChoreographer,calendar:renderCalendar,work:renderWorkViews,customers:renderCustomers,activities:renderActivities,team:renderTeam,data:renderData})[state.view]();cloudBadge();orbitRestoreScroll(main,snap)}
 
 /* PULSE engine: priority order lives with each activity, not in a separate disconnected database. */
 state.pulsePerson='';state.pulseDate=TODAY;state.pulseScope='mine';
 const pulseKey=(person,date)=>person+'|'+date;
 function pulsePerson(){return state.pulsePerson||data.activeUserId||'m1'}
 function pulseEligible(a,person){return a.ownerId===person||a.coLeadId===person||(!a.ownerId&&a.createdBy===person)}
-function pulseOpen(a){return a.status!=='Done'&&a.status!=='Cancelled'}
+function pulseOpen(a){return ![a.status,a.stage].some(v=>/^(done|completed?|closed|cancelled|canceled|archived)$/i.test(String(v||'').trim()))}
 function pulseTasks(person,date){return data.activities.filter(a=>pulseEligible(a,person)&&pulseOpen(a)&&(a.date<=date||Boolean(a.planDate?.[person]&&a.planDate[person]<=date))).sort((a,b)=>{
  const k=pulseKey(person,date),ra=a.planOrder?.[k],rb=b.planOrder?.[k];
  if(Number.isFinite(ra)&&Number.isFinite(rb))return ra-rb;
@@ -525,7 +526,7 @@ async function cloudWrite(){
       }else if(/ORBIT_REVISION_CONFLICT|40001|could not serialize|revision conflict/i.test(error.message||'')&&attempts<3){
         attempts++;
         const row=await cloudRead();
-        const server=validShape(row.payload)?row.payload:cloudEmpty();
+        if(!validShape(row.payload))throw Error('Remote workspace format invalid; changes preserved locally.');const server=row.payload;
         const merged=cloudMerge(cloudBase,cloudCanonical(data),server);
         cloudBase=cloudCanonical(server);cloudRevision=Number(row.revision);
         cloudSetData(merged);
@@ -538,14 +539,19 @@ async function cloudWrite(){
     console.error('Orbit cloud save',err);
   }finally{cloudWriting=false}
 }
+let cloudRefreshing=false;
 async function cloudRefresh(){
+  if(cloudRefreshing||!cloudReady||cloudWriting||document.hidden||document.getElementById('activeForm')||document.querySelector('.dragging'))return;
+  cloudRefreshing=true;try{
   if(cloudReady){try{await cloudLoadRoster()}catch(e){console.warn('Orbit roster refresh',e)}}
   if(!cloudReady||cloudWriting)return;
   try{
     const row=await cloudRead();
+    if(!cloudReady||cloudWriting||document.getElementById('activeForm')||document.querySelector('.dragging'))return;
+    const dateChanged=rollDay();
     if(!window.orbitCookieRefreshAt||Date.now()-window.orbitCookieRefreshAt>60000){window.orbitCookieRefreshAt=Date.now();cloudClient.rpc('orbit_cookie_refresh').then(r=>{if(r.error)console.warn('Cookie ledger refresh',r.error.message)});}
-    if(Number(row.revision)===cloudRevision){if(['pulse','team'].includes(state.view)&&!document.getElementById('activeForm')&&!document.querySelector('.dragging'))render();return;}
-    const remote=validShape(row.payload)?cloudCanonical(row.payload):cloudEmpty();
+    if(Number(row.revision)===cloudRevision){if(!sameJson(cloudCanonical(data),cloudBase)){await cloudWrite();return}cloudStatusSet('Cloud saved');if((dateChanged||['pulse','team'].includes(state.view))&&!document.getElementById('activeForm')&&!document.querySelector('.dragging'))render();return;}
+    if(!validShape(row.payload))throw Error('Remote workspace format invalid; existing records preserved.');const remote=cloudCanonical(row.payload);
     if(!sameJson(cloudCanonical(data),cloudBase)){
       cloudQueue=true;await cloudWrite();return;
     }
@@ -553,6 +559,7 @@ async function cloudRefresh(){
     cloudSetData(remote);cloudStatusSet('Cloud saved');
     toast('Updated with team changes');
   }catch(err){console.warn('Orbit sync refresh failed',err);cloudStatusSet('Reconnecting…')}
+  }finally{cloudRefreshing=false}
 }
 async function cloudLoadRoster(){
   if(!cloudClient)return;
@@ -561,7 +568,7 @@ async function cloudLoadRoster(){
   const next=Array.isArray(roster)?roster:[];
   const changed=!sameJson(next,cloudRoster);
   cloudRoster=next;
-  if(cloudReady&&changed)render();
+  if(cloudReady&&changed&&!document.getElementById('activeForm')&&!document.querySelector('.dragging'))render();
 }
 async function cloudOpen(){
   if(cloudOpening||cloudReady)return;
@@ -576,12 +583,7 @@ async function cloudOpen(){
     await cloudLoadRoster();
     if(!(cloudSlot>=1&&cloudSlot<=5))throw new Error('Assigned team slot must be 1–5.');
     let row=await cloudRead();
-    if(!validShape(row.payload)){
-      const fresh=cloudEmpty();
-      const {data:rev,error:seedError}=await cloudClient.rpc('orbit_write_workspace',{p_expected_revision:Number(row.revision),p_payload:fresh});
-      if(seedError&&!/ORBIT_REVISION_CONFLICT|40001/i.test(seedError.message||''))throw Error(seedError.message);
-      row=await cloudRead();
-    }
+    if(!validShape(row.payload))throw Error('Workspace format invalid. Automatic reset blocked to protect existing records. Contact administrator.');
     cloudRevision=Number(row.revision);cloudBase=cloudCanonical(row.payload);
     cloudReady=true;document.body.classList.add('orbit-ready');document.getElementById('cloudAuthRoot').hidden=true;
     cloudSetData(cloudBase);state.pulsePerson=data.activeUserId;state.view='pulse';render();cloudStatusSet('Cloud saved');window.ORBIT_GOOGLE?.connect(cloudClient,()=>cloudIsAdmin,()=>data.customers||[]);
@@ -618,6 +620,7 @@ async function cloudBoot(){
 }
 
 data=load();render();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cloudReady)cloudRefresh()});window.addEventListener('online',()=>{if(cloudReady)cloudRefresh()});
 cloudBoot();
 })();
 </script>
