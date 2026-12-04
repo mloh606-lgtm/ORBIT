@@ -1,9 +1,9 @@
 {
   "release": "Control Tower R5.9E.2",
-  "source_commit": "496fc92b43553a537bdaacd5703bd4eb2103d1c1",
+  "source_commit": "3129cd4bc2ef9107fbecbdc10f9962126b781977",
   "verification": "source baseline only; deployment and authenticated testing pending",
   "git_blob_sha1": {
-    "index.html": "75f1adfe1b3d9cf55cd4a8a59a758a5f97004362",
+    "index.html": "d78ff100902446c9dd79ab0db9844a32da1834be",
     "admin.html": "c52c377441fb416044fb9204a180f4e35b9a92a4",
     "foreward.html": "cfcbfb9c1eb760ed3612d7b18bd133a170cd5515",
     "orbit-google-calendar.js": "8cfaf0b21d10a69a18eb6ef077210b5d5e959b06",
