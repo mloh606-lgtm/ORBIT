@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "assignable": false,
+  "roles": [
+    "observer",
+    "member",
+    "lead",
+    "pm",
+    "admin"
+  ],
+  "permissions": [
+    {
+      "id": "workspace.view",
+      "label": "Shared workspace: view",
+      "minimum_template": "observer",
+      "legacy_status": "Existing",
+      "custom_enforcement": "pending"
+    },
+    {
+      "id": "horizon.view",
+      "label": "Horizon: view",
+      "minimum_template": "observer",
+      "legacy_status": "Existing",
+      "custom_enforcement": "pending"
+    },
+    {
+      "id": "workspace.write",
+      "label": "Workspace: save changes",
+      "minimum_template": "member",
+      "legacy_status": "Observer guard",
+      "custom_enforcement": "pending"
+    },
+    {
+      "id": "activity.create",
+      "label": "Activities: create",
+      "minimum_template": "member",
+      "legacy_status": "Pending",
+      "custom_enforcement": "pending"
+    },
+    {
+      "id": "activity.edit_own",
+      "label": "Activities: edit own instructions",
+      "minimum_template": "member",
+      "legacy_status": "Application rule",
+      "custom_enforcement": "pending"
+    },
+    {
+      "id": "plan.personal",
+      "label": "Personal daily plan",
+      "minimum_template": "member",
+      "legacy_status": "Pending",
+      "custom_enforcement": "pending"
+    },
+    {
+      "id": "document.upload",
+      "label": "Documents: upload",
+      "minimum_template": "member",
+      "legacy_status": "Pending",
+      "custom_enforcement": "pending"
+    },
+    {
+      "id": "nudge.send",
+      "label": "Supportive nudges",
+      "minimum_template": "member",
+      "legacy_status": "Pending",
+      "custom_enforcement": "pending"
+    },
+    {
+      "id": "team.coordinate",
+      "label": "Team workload coordination",
+      "minimum_template": "lead",
+      "legacy_status": "Pending",
+      "custom_enforcement": "pending"
+    },
+    {
+      "id": "project.create",
+      "label": "Project creation",
+      "minimum_template": "lead",
+      "legacy_status": "Pending",
+      "custom_enforcement": "pending"
+    },
+    {
+      "id": "project.milestone_risk",
+      "label": "Project milestones and risks",
+      "minimum_template": "pm",
+      "legacy_status": "Pending",
+      "custom_enforcement": "pending"
+    },
+    {
+      "id": "project.approve",
+      "label": "Project deliverable approval",
+      "minimum_template": "pm",
+      "legacy_status": "Pending",
+      "custom_enforcement": "pending"
+    },
+    {
+      "id": "foreward.view",
+      "label": "FOREWARD delivery intelligence",
+      "minimum_template": "pm",
+      "legacy_status": "Admin only today",
+      "custom_enforcement": "pending"
+    },
+    {
+      "id": "account.manage",
+      "label": "Manage user accounts",
+      "minimum_template": "admin",
+      "legacy_status": "Admin only",
+      "custom_enforcement": "pending"
+    },
+    {
+      "id": "persona.assign_standard",
+      "label": "Assign standard personas",
+      "minimum_template": "admin",
+      "legacy_status": "Admin only",
+      "custom_enforcement": "pending"
+    },
+    {
+      "id": "catalogue.manage",
+      "label": "Master service catalogue",
+      "minimum_template": "admin",
+      "legacy_status": "Pending",
+      "custom_enforcement": "pending"
+    },
+    {
+      "id": "accesslog.view",
+      "label": "Workspace access log",
+      "minimum_template": "admin",
+      "legacy_status": "Pending",
+      "custom_enforcement": "pending"
+    },
+    {
+      "id": "audit.view",
+      "label": "Audit trail",
+      "minimum_template": "admin",
+      "legacy_status": "Pending",
+      "custom_enforcement": "pending"
+    },
+    {
+      "id": "cookie.admin",
+      "label": "Cookie administration",
+      "minimum_template": "admin",
+      "legacy_status": "Admin only",
+      "custom_enforcement": "pending"
+    }
+  ]
+}
