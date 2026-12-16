@@ -1,0 +1,17 @@
+const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
+const html=fs.readFileSync(path.join(__dirname,fs.existsSync(path.join(__dirname,'foreward.html'))?'foreward.html':'../foreward.html'),'utf8');
+const first=html.indexOf("const screenOrder="),last=html.indexOf("function publishStartupTiming",first);
+const source=html.slice(first,last);
+let rAF=[],idle=[],calls=[],selected='today',hidden=false;
+const c=vm.createContext({user:{id:'one'},bootGeneration:1,console:{warn(){}},$:()=>({classList:{contains:()=>hidden}}),document:{querySelector:()=>({id:selected})},requestAnimationFrame:fn=>rAF.push(fn),window:{requestIdleCallback:fn=>idle.push(fn)},setTimeout:fn=>idle.push(fn)});
+for(const name of ['renderToday','renderLeadershipSync','renderDeck','renderTray','renderTeam','renderExec','renderProcessSnail','renderDeadLeaves','renderInnovationLab','renderCommercialBrief','renderRecruitIntel','renderCustomers','renderFlightSimulator'])c[name]=()=>calls.push(name);
+vm.runInContext(source,c);
+const run=s=>vm.runInContext(s,c);
+run('render()');assert.deepEqual(calls,['renderToday']);assert.equal(idle.length,0);
+rAF.shift()();assert.equal(idle.length,0);rAF.shift()();assert.equal(idle.length,1);
+run('ensureScreen("team")');assert(calls.includes('renderInnovationLab'));let team=calls.filter(x=>x==='renderTeam').length;
+run('ensureScreen("team")');assert.equal(calls.filter(x=>x==='renderTeam').length,team);
+while(idle.length)idle.shift()();assert.equal(calls.filter(x=>x==='renderTeam').length,1);assert.equal(calls.length,13);
+selected='customers';calls=[];run('render()');assert.deepEqual(calls,['renderCommercialBrief','renderRecruitIntel','renderCustomers']);
+rAF.shift()();rAF.shift()();run('invalidatePreparedScreens()');c.bootGeneration++;c.user=null;while(idle.length)idle.shift()();assert.equal(calls.length,3);
+console.log('PASS: initial screen only, no warm work before first paint, on-demand navigation, background warm-up, refresh and session invalidation');
