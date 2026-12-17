@@ -1,0 +1,24 @@
+const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
+const html=fs.readFileSync(path.join(__dirname,'../foreward.html'),'utf8');
+const source=html.slice(html.indexOf('function executiveSearchMatches('),html.indexOf('function showTab(id)'));
+const a={id:'a1',title:'Renewal review',ownerId:'m1',customerId:'c1',status:'Active',priority:'High',notes:'Unusual invoice <script>',date:'2026-12-20'};
+const a2={id:'a2',title:'Completed check',ownerId:'m2',status:'Done'};
+const c={id:'c1',name:'Acme',industry:'Logistics',contacts:[{name:'Sarah Tan'}]};
+const m={id:'m1',name:'Julian Lim'};
+const direction={id:'d11',title:'Special procurement',description:'[FOREWARD Action] Review contract',due_date:'2026-12-20'};
+const ds=Array.from({length:11},(_,i)=>({t:{id:'d'+i,title:'Routine direction'},linked:[],state:{label:'Pending'}})).concat({t:direction,linked:[a],state:{label:'Awaiting organisation'}});
+const elements=new Map(),calls=[];
+function element(){return {value:'',textContent:'',hidden:true,children:[],dataset:{},append(...a){this.children.push(...a)},replaceChildren(...a){this.children=a},setAttribute(){},focus(){},scrollIntoView(){},closest(){return null},addEventListener(){},querySelector(){return this.children[0]},querySelectorAll(){return this.children},close(){calls.push('close')},showModal(){calls.push('open')}}}
+const $=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id)};
+const ctx=vm.createContext({user:{id:'u1'},access:{role:'admin'},activities:()=>[a,a2],customers:()=>[c],members:()=>[m,{id:'m2',name:'Peter'}],directionRows:()=>ds,remarkValues:a=>[a.notes],issueText:a=>a.status,cleanRequest:s=>s,safeArray:a=>Array.isArray(a)?a:[], $,document:{createElement:element,querySelectorAll:()=>[]},showTab:id=>calls.push(id),openActivity:x=>calls.push(x.id),renderCustomers(){},renderExec(){},renderTray(){},riskOnly:true,ownerFilter:null,trayFilter:'pending',trayLimit:8});
+vm.runInContext(source,ctx);
+const run=s=>vm.runInContext(s,ctx),match=q=>JSON.parse(JSON.stringify(run('executiveSearchMatches('+JSON.stringify(q)+')')));
+assert.deepEqual(match(''),[]);assert.deepEqual(match('  '),[]);assert.deepEqual(match('unlikely xx'),[]);
+assert.equal(match('JULIAN renewal')[0].record.id,'a1');assert.equal(match('acme')[0].type,'Customer');assert.equal(match('Sarah Tan')[0].record.id,'c1');assert.equal(match('unusual invoice')[0].record.id,'a1');assert.equal(match('<script>')[0].record.id,'a1');assert.equal(match('completed check')[0].record.id,'a2');assert.equal(match('review contract')[0].record.id,'d11');assert.equal(match('Peter')[0].type,'Team member');
+$('executiveSearchInput').value='renewal';run('renderExecutiveSearch()');assert.equal($('executiveSearchResults').children.length,1);$('executiveSearchResults').children[0].onclick();assert.deepEqual(calls.splice(0),['close','a1']);
+run('openExecutiveSearchResult(executiveSearchMatches("Sarah Tan")[0])');assert.deepEqual(calls.splice(0),['close','customers']);assert.equal(ctx.riskOnly,false);
+run('openExecutiveSearchResult(executiveSearchMatches("Peter")[0])');assert.deepEqual(calls.splice(0),['close','team']);assert.equal(ctx.ownerFilter,'m2');
+run('openExecutiveSearchResult(executiveSearchMatches("Review contract")[0])');assert.deepEqual(calls.splice(0),['close','intray']);assert.equal(ctx.trayLimit,12);assert.equal(ctx.trayFilter,'all');
+ctx.access={role:'member'};assert.deepEqual(match('renewal'),[]);ctx.user=null;assert.deepEqual(match('Acme'),[]);
+assert(html.includes("if(search.open)search.close();"));assert(html.includes("$('openExecutiveSearch').hidden=true"));assert(html.includes("$('executiveSearchResults').textContent=''"));
+console.log('PASS: global search matching, ranking, all four record routes, closed activities, no results and account isolation.');
