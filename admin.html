@@ -68,7 +68,12 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
    <div class="top" style="margin-bottom:7px"><h2 style="margin:0">Team &amp; Personas</h2><button type="button" id="refresh">Refresh</button></div>
    <div class="tablewrap"><table><thead><tr><th>Colour / Slot</th><th>Name / Email</th><th>Persona</th><th>Status</th><th>Actions</th></tr></thead><tbody id="membersRows"></tbody></table></div>
   </section>
-<section class="panel" data-settings="access"><div class="top" style="margin:0;align-items:center"><div><h2 style="margin:0 0 5px">Persona permissions</h2><p class="muted small" style="margin:0">View the five protected templates and create or delete custom persona drafts.</p></div><a class="btn" href="./personas.html">Manage personas →</a></div></section>  <section class="panel" data-settings="access"><h2>Password recovery</h2><p class="muted small">Use <strong>Send recovery email</strong> beside an active member. Only the recipient can open their secure link and choose a new password. The administrator cannot read the old or new password. If recovery links return to the wrong page, add <code>https://orbit.mloh606.workers.dev/reset-password.html</code> to Supabase Auth → URL Configuration → Redirect URLs.</p></section>
+<section class="panel" data-settings="access" id="executiveMatrixPanel">
+ <div class="top" style="margin-bottom:7px"><div><h2 style="margin:0 0 5px">Executive authorisation</h2><p class="muted small" style="margin:0">CEO and COO can send Foreward nudges. Only the CEO can designate a COO. System personas are separate.</p></div><button type="button" id="refreshExecutiveMatrix">Refresh</button></div>
+ <div class="tablewrap"><table><thead><tr><th>Member</th><th>System persona</th><th>Executive designation</th><th>Send Nudge</th><th>Action</th></tr></thead><tbody id="executiveMatrixRows"></tbody></table></div>
+ <p id="executiveMatrixFeedback" role="status" aria-live="polite" class="muted small"></p>
+ </section>
+ <section class="panel" data-settings="access"><div class="top" style="margin:0;align-items:center"><div><h2 style="margin:0 0 5px">Persona permissions</h2><p class="muted small" style="margin:0">View the five protected templates and create or delete custom persona drafts.</p></div><a class="btn" href="./personas.html">Manage personas →</a></div></section>  <section class="panel" data-settings="access"><h2>Password recovery</h2><p class="muted small">Use <strong>Send recovery email</strong> beside an active member. Only the recipient can open their secure link and choose a new password. The administrator cannot read the old or new password. If recovery links return to the wrong page, add <code>https://orbit.mloh606.workers.dev/reset-password.html</code> to Supabase Auth → URL Configuration → Redirect URLs.</p></section>
   <section class="panel" data-settings="access"><h2>About sign-in and access</h2>
    <p class="muted small">Every colleague uses their own Supabase account; Orbit never sees or stores passwords. Admins may authorise, deactivate or remove email addresses. Removed or deactivated accounts immediately lose database access, although any data previously downloaded to their own device cannot be remotely erased. All active users share the same customer records and tasks; Administrator access includes system governance. The remaining detailed persona restrictions are not yet fully enforced across all modules.</p>
   </section>
@@ -81,10 +86,10 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
  const cfg=window.ORBIT_CONFIG||{}, COLORS=['#7762D9','#E8954F','#26A99B','#DE6C95','#4E8DD7'];
  const SITE=new URL('./',window.location.href).href;
  const $=id=>document.getElementById(id);
- let client=null,me='',members=[],editing='';
+ let client=null,me='',members=[],editing='',executiveRows=[],executiveBusy=false;
  function escapeText(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
  function message(s,error){$('message').textContent=s||'';$('message').classList.toggle('error',!!error)}
- function access(s){$('adminArea').classList.add('hide');$('access').classList.remove('hide');$('accessReason').textContent=s;message('')}
+ function access(s){executiveRows=[];$('executiveMatrixRows').replaceChildren();$('executiveMatrixFeedback').textContent='';$('adminArea').classList.add('hide');$('access').classList.remove('hide');$('accessReason').textContent=s;message('')}
  function invitation(m){return 'You have been invited to the Orbit Team Organiser as '+m.display_name+'.\n\nOpen: '+SITE+'\nSign in using this email: '+m.email+'\nChoose "Email sign-in link" to receive a secure link if you have not set a password.\n\nYour team colour is slot '+m.member_slot+'.';}
  function render(){
   const n=members.filter(m=>m.is_active).length;
@@ -119,10 +124,31 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
  async function recoveryList(){const d=await recoveryCall('list');recoveryRevision=d.current_revision;$('recoveryCount').value=String(d.max_revisions);$('recoveryDays').value=String(d.max_days);const select=$('recoveryRevision'),prev=select.value;select.replaceChildren(new Option('Select a revision',''));for(const r of d.snapshots){const opt=new Option('Revision '+r.revision+' · '+new Date(r.saved_at).toLocaleString()+' · '+r.activities+' activities / '+r.customers+' customers'+(r.protected?' · Protected':''),String(r.revision));select.append(opt)}if([...select.options].some(o=>o.value===prev))select.value=prev}
  async function recoveryDownload(){const d=await recoveryCall('export');const u=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='ORBIT-recovery-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
  async function recoveryRun(fn){if(recoveryBusy)return;recoveryBusy=true;const ids=['recoverySave','recoveryExport','recoveryPrune','recoveryClear','recoveryRestore','recoveryCheckpoint','recoveryPreview','recoveryRefresh','recoveryEnabled','recoveryCount','recoveryDays','recoveryRevision'];ids.forEach(id=>$(id).disabled=true);try{const msg=await fn();await recoveryList();await recoveryStatus();$('recoveryFeedback').textContent=msg||'Recovery settings updated.'}catch(e){$('recoveryFeedback').textContent=e.message}finally{recoveryBusy=false;ids.filter(id=>id!=='recoveryEnabled').forEach(id=>$(id).disabled=false);$('recoveryEnabled').disabled=false}}
+ function renderExecutiveMatrix(){
+  const rows=$('executiveMatrixRows');rows.replaceChildren();
+  for(const m of executiveRows){
+   const row=document.createElement('tr'),cell=value=>{const td=document.createElement('td');td.textContent=value;row.append(td);return td};
+   cell(m.display_name||('Slot '+m.member_slot));cell(m.role+(m.is_active?'':' · Disabled'));
+   const role=cell(''),canEdit=m.can_designate&&m.executive_role!=='ceo';
+   if(canEdit){const select=document.createElement('select');select.setAttribute('aria-label','Executive designation for '+m.display_name);select.append(new Option('No designation','none'),new Option('COO','coo'));select.value=m.executive_role;select.options[1].disabled=!m.is_active||m.role!=='admin';role.append(select);
+    cell(m.can_send_nudge?'Allowed':'Not allowed');
+    const action=cell(''),save=document.createElement('button');save.type='button';save.textContent='Save';save.disabled=true;select.onchange=()=>save.disabled=select.value===m.executive_role||executiveBusy;
+    save.onclick=async()=>{if(executiveBusy||select.value===m.executive_role)return;if(!confirm('Set '+m.display_name+' to '+(select.value==='coo'?'COO':'No executive designation')+'?'))return;executiveBusy=true;save.disabled=true;
+     try{await rpc('orbit_set_executive_role',{p_member_slot:m.member_slot,p_executive_role:select.value});await fetchExecutiveMatrix();$('executiveMatrixFeedback').textContent='Designation saved.'}catch(err){$('executiveMatrixFeedback').textContent='Could not save: '+err.message}finally{executiveBusy=false;save.disabled=select.value===m.executive_role} };
+    action.append(save);
+   }else{role.textContent=m.executive_role==='none'?'No designation':m.executive_role.toUpperCase();cell(m.can_send_nudge?'Allowed':'Not allowed');cell(m.executive_role==='ceo'?'CEO':'—')}
+   rows.append(row);
+  }
+ }
+ async function fetchExecutiveMatrix(){
+  const feedback=$('executiveMatrixFeedback');try{const {data,error}=await client.rpc('orbit_executive_authorisations');if(error)throw Error(error.message);executiveRows=Array.isArray(data)?data:[];renderExecutiveMatrix();feedback.textContent=executiveRows.some(m=>m.can_designate)?'Choose a designation and save.':'Read-only. Only the CEO can assign an executive designation.'}
+  catch(err){executiveRows=[];renderExecutiveMatrix();feedback.textContent='Executive matrix unavailable: '+err.message}
+ }
+ $('refreshExecutiveMatrix').onclick=()=>fetchExecutiveMatrix();
  async function fetchMembers(){
   const {data,error}=await client.rpc('orbit_admin_members');
   if(error)throw Error(error.message);
-  members=Array.isArray(data)?data:[];render();message('Team access list is up to date.');
+  members=Array.isArray(data)?data:[];render();message('Team access list is up to date.');await fetchExecutiveMatrix();
  }
  async function rpc(name,args){
   const {error}=await client.rpc(name,args);if(error)throw Error(error.message);
