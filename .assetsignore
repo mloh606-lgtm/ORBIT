@@ -1,0 +1,16 @@
+# Do not publish repository-only material from a root-based Workers deployment.
+# Runtime-only dist packaging remains the recommended production deployment.
+/docs/
+/tests/
+/scripts/
+/supabase/
+/google-apps-script/
+/.git/
+/.github/
+/node_modules/
+/dist/
+/README.md
+/DEC_01_2026_QA_RELEASE_REGISTER.md
+/GOOGLE_CALENDAR_SETUP.md
+/netlify.toml
+/.assetsignore
