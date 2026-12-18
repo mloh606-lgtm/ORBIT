@@ -759,7 +759,7 @@ let cloudRefreshing=false;
 async function cloudRefresh(){
   if(cloudRefreshing||!cloudReady||cloudWriting||document.hidden||document.getElementById('activeForm')||document.querySelector('.dragging'))return;
   cloudRefreshing=true;try{window.ORBIT_ORGANISATION?.load(cloudClient);
-  if(cloudReady){try{await cloudLoadRoster();await loadHarvestCredits()}catch(e){console.warn('Orbit roster refresh',e)}}
+  if(cloudReady){await Promise.allSettled([cloudLoadRoster().catch(e=>console.warn('Orbit roster refresh',e)),loadHarvestCredits()])}
   if(!cloudReady||cloudWriting)return;
   try{
     const row=await cloudRead();
