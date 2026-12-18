@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.95.3";
 const TZ="Asia/Kuala_Lumpur";
-const json=(obj:unknown,status=200)=>new Response(JSON.stringify(obj),{status,headers:{"content-type":"application/json","access-control-allow-origin":"*","access-control-allow-headers":"authorization,apikey,content-type","access-control-allow-methods":"POST,OPTIONS"}});
+const json=(obj:unknown,status=200)=>new Response(JSON.stringify(obj),{status,headers:{"content-type":"application/json","access-control-allow-origin":"*","access-control-allow-headers":"authorization,x-client-info,apikey,content-type","access-control-allow-methods":"POST,OPTIONS"}});
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return json({});
  if(req.method!=="POST")return json({error:"Method not allowed"},405);

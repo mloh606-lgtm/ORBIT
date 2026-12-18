@@ -147,6 +147,17 @@ async function load(){
  }catch(err){warn("Calendar refresh failed; previous events retained: "+err.message);return false}
  })();try{return await refreshing}finally{refreshing=null}
 }
+function syncErrorDetail(detail){
+ const message=String(detail||"Unknown sync error");
+ if(/failed to send a request to the edge function|failed to fetch|networkerror|connection failed|load failed/i.test(message))return "Connection to calendar sync unavailable. Check your connection, then retry.";
+ if(/invalid session|sign in required|invalid jwt|missing authorization|jwt expired/i.test(message))return "Session expired. Sign in again and retry.";
+ return message;
+}
+function summarizeSyncFailures(failures){
+ const groups=new Map();
+ for(const {stage,detail} of failures){if(!groups.has(detail))groups.set(detail,[]);groups.get(detail).push(stage)}
+ return [...groups].map(([detail,stages])=>stages.length===6?"All 6 stages failed: "+detail:stages.join(", ")+": "+detail).join(" · ");
+}
 async function sync(){
  if(busy||!available())return;
  if(!isAdmin())return msg("Only ORBIT administrators can use Sync Now");
@@ -157,16 +168,16 @@ async function sync(){
   for(let stage=0;stage<stages.length;stage++){
    warn("Syncing "+(stage+1)+"/"+stages.length+" · "+stages[stage]+"…");
    const current=document.getElementById("og-sync");if(current){current.disabled=true;current.textContent="Sync "+(stage+1)+"/"+stages.length;}
-   let data,error;try{({data,error}=await client.functions.invoke("orbit-google-sync",{body:{stage}}));}catch(err){failures.push(stages[stage]+": "+(err.message||"Connection failed"));continue;}
+   let data,error;try{({data,error}=await client.functions.invoke("orbit-google-sync",{body:{stage}}));}catch(err){failures.push({stage:stages[stage],detail:syncErrorDetail(err.message||"Connection failed")});continue;}
    if(error||!data?.ok){
     let detail=data?.error||error?.message||"Unknown sync error";
     if(error?.context?.json){try{const response=await error.context.json();detail=response.error||detail}catch(_){}}
-    failures.push(stages[stage]+": "+detail);continue;
+    failures.push({stage:stages[stage],detail:syncErrorDetail(detail)});continue;
    }
    imported+=Number(data.imported||0);removed+=Number(data.removed||0);completed++;
   }
   if(completed===6)lastSync="Last complete sync "+new Date().toLocaleString("en-MY",{timeZone:TZ});
-  const refreshed=await load();warn(imported+" meetings received across "+completed+"/6 stages; "+removed+" cancellations · "+(lastSync||"No complete sync this session")+(failures.length?" · Failed: "+failures.join("; "):"")+(refreshed?"":" · Display refresh failed"));
+  const refreshed=await load();warn((completed===0?"Sync unsuccessful — existing appointments retained.":imported+" meetings received across "+completed+"/6 stages; "+removed+" cancellations")+" · "+(lastSync||"No complete sync this session")+(failures.length?" · "+summarizeSyncFailures(failures):"")+(refreshed?"":" · Display refresh failed"));
  }catch(err){warn("Sync unsuccessful: "+err.message)}
  finally{busy=false;const current=document.getElementById("og-sync");if(current){current.disabled=false;current.textContent="↻ Sync Now"}}
 }
