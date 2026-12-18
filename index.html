@@ -695,6 +695,11 @@ function cloudSetData(remote){
   data.isSample=false;
   save();render();if(state.detailId)renderDrawer();cloudBadge();
 }
+async function cloudReadRevision(){
+  const {data:row,error}=await cloudClient.from('orbit_workspace').select('revision').eq('id','main').single();
+  if(error||!row)throw new Error('Could not read shared workspace revision: '+(error?.message||'Missing workspace'));
+  return Number(row.revision);
+}
 async function cloudRead(){
   const {data:row,error}=await cloudClient.from('orbit_workspace').select('payload,revision').eq('id','main').single();
   if(error)throw new Error('Could not read shared workspace: '+error.message);
@@ -761,7 +766,9 @@ async function cloudRefresh(){
   if(cloudReady){await Promise.allSettled([cloudLoadRoster().catch(e=>console.warn('Orbit roster refresh',e)),loadHarvestCredits()])}
   if(!cloudReady||cloudWriting)return;
   try{
-    const row=await cloudRead();
+    const revision=await cloudReadRevision();
+    if(!cloudReady||cloudWriting||document.getElementById('activeForm')||document.querySelector('.dragging'))return;
+    const row=revision===cloudRevision?{revision}:await cloudRead();
     if(!cloudReady||cloudWriting||document.getElementById('activeForm')||document.querySelector('.dragging'))return;
     const dateChanged=rollDay();
     if(!window.orbitCookieRefreshAt||Date.now()-window.orbitCookieRefreshAt>60000){window.orbitCookieRefreshAt=Date.now();cloudClient.rpc('orbit_cookie_refresh').then(r=>{if(r.error)console.warn('Cookie ledger refresh',r.error.message)});}
@@ -795,9 +802,10 @@ async function cloudOpen(){
     const {data:membership,error:memberError}=await cloudClient.from('orbit_allowed_emails').select('member_slot,role,is_active').eq('email',email).single();
     if(memberError||!membership||!membership.is_active)throw new Error('This email is not an active Orbit member. Ask the administrator to grant access.');
     cloudSlot=Number(membership.member_slot);cloudEmail=email;cloudIsAdmin=membership.role==='admin';
-    await cloudLoadRoster();await loadHarvestCredits();await loadCapacityBaseline();
     if(!(cloudSlot>=1&&cloudSlot<=5))throw new Error('Assigned team slot must be 1–5.');
-    let row=await cloudRead();
+    const startup=await Promise.allSettled([cloudLoadRoster(),loadHarvestCredits(),loadCapacityBaseline(),cloudRead()]);
+    for(const result of startup)if(result.status==='rejected')throw result.reason;
+    const row=startup[3].value;
     if(!validShape(row.payload))throw Error('Workspace format invalid. Automatic reset blocked to protect existing records. Contact administrator.');
     cloudRevision=Number(row.revision);cloudBase=cloudCanonical(row.payload);
     window.ORBIT_ORGANISATION?.load(cloudClient,true);cloudReady=true;document.body.classList.add('orbit-ready');document.getElementById('cloudAuthRoot').hidden=true;
