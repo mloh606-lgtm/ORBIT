@@ -127,3 +127,106 @@ body{overflow-wrap:break-word}
 :root[data-product="orbit"] .content{padding-bottom:24px}
 :root[data-product="orbit"] #orbitMorePanel:not([hidden]){display:none}
 }
+
+/* Phone landscape: wide working canvas with the same five mobile destinations.
+   A short, touch-capable landscape viewport distinguishes phones from desktop. */
+@media (orientation: landscape) and (max-height: 600px) and (max-width: 1180px) and (any-pointer: coarse){
+:root[data-product="orbit"]{--mobile-nav-height:50px;--mobile-safe-bottom:env(safe-area-inset-bottom,0px);--orbit-land-left:env(safe-area-inset-left,0px);--orbit-land-right:env(safe-area-inset-right,0px)}
+:root[data-product="orbit"]{scroll-padding-bottom:calc(var(--mobile-nav-height) + var(--mobile-safe-bottom) + 12px)}
+:root[data-product="orbit"] .app{display:block;min-height:100dvh;padding-bottom:0}
+:root[data-product="orbit"] .sidebar{display:none}
+:root[data-product="orbit"] .content{max-width:none;margin:0;padding:12px max(12px,var(--orbit-land-right)) calc(var(--mobile-nav-height) + var(--mobile-safe-bottom) + 14px) max(12px,var(--orbit-land-left))}
+:root[data-product="orbit"] .topbar{padding:max(7px,env(safe-area-inset-top,0px)) max(12px,var(--orbit-land-right)) 7px max(12px,var(--orbit-land-left));gap:8px;flex-wrap:wrap}
+:root[data-product="orbit"] .page-title{font-size:18px}
+:root[data-product="orbit"] .top-controls{gap:6px;flex-wrap:wrap}
+:root[data-product="orbit"] .top-controls .label-small{display:none}
+:root[data-product="orbit"] .top-controls .btn.primary{padding:7px 10px}
+:root[data-product="orbit"] .mobile-nav{position:fixed;display:flex;z-index:15;bottom:0;left:0;right:0;min-height:calc(var(--mobile-nav-height) + var(--mobile-safe-bottom));align-items:stretch;justify-content:space-around;gap:4px;padding:3px max(7px,var(--orbit-land-right)) calc(3px + var(--mobile-safe-bottom)) max(7px,var(--orbit-land-left));background:#24263a;border-top:1px solid #ffffff16;box-shadow:0 -4px 18px #0002;overflow:visible}
+:root[data-product="orbit"] .mobile-nav button{position:relative;flex:1 1 0;min-width:0;min-height:44px;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;padding:4px 3px;border:0;border-radius:8px;background:transparent;color:#b9c0d4;font-weight:650}
+:root[data-product="orbit"] .mobile-nav button.active{background:#ffffff16;color:#fff}
+:root[data-product="orbit"] .mobile-nav button.active:before{content:"";position:absolute;top:0;left:calc(50% - 12px);width:24px;height:3px;background:#b8a9ff;border-radius:0 0 3px 3px}
+:root[data-product="orbit"] .mobile-nav svg.orbit-mobile-icon{width:19px;height:19px;flex:none;display:block}
+:root[data-product="orbit"] .mobile-nav .orbit-mobile-label{font-size:11px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
+:root[data-product="orbit"] #orbitMoreBackdrop:not([hidden]){display:block;position:fixed;inset:0;z-index:14;background:#17182c70}
+:root[data-product="orbit"] #orbitMorePanel:not([hidden]){display:block;position:fixed;z-index:16;background:#25283c;box-shadow:0 8px 30px #0005;left:50%;right:auto;width:min(460px,calc(100% - 32px));transform:translateX(-50%);bottom:calc(var(--mobile-nav-height) + var(--mobile-safe-bottom) + 4px);max-height:calc(100dvh - var(--mobile-nav-height) - var(--mobile-safe-bottom) - 20px);padding:10px;overflow-y:auto;overscroll-behavior:contain;border-radius:14px}
+:root[data-product="orbit"] #orbitMorePanel .orbit-more-head{display:flex;align-items:center;justify-content:space-between;color:white;padding:0 4px 4px;position:sticky;top:0;background:#25283c;z-index:1}
+:root[data-product="orbit"] #orbitMorePanel .close-x{color:white;background:#ffffff16}
+:root[data-product="orbit"] #orbitMorePanel .side-caption{display:block;margin:9px 8px 4px}
+:root[data-product="orbit"] #orbitMorePanel .nav-button{justify-content:flex-start;min-height:44px;padding:7px 10px}
+:root[data-product="orbit"] #orbitMorePanel .nav-text{display:block}
+:root[data-product="orbit"] :is(.welcome,.pulse-hero){margin-bottom:10px;gap:8px}
+:root[data-product="orbit"] .welcome h2{font-size:18px;margin-bottom:3px}
+:root[data-product="orbit"] .welcome p{font-size:12px;margin-bottom:0}
+:root[data-product="orbit"] .pulse-hero{padding:13px 16px;border-radius:14px;gap:8px}
+:root[data-product="orbit"] .pulse-hero h2{font-size:20px;margin:3px 0}
+:root[data-product="orbit"] .pulse-hero p{font-size:12px;margin:0}
+:root[data-product="orbit"] .pulse-hero-actions{gap:6px;align-items:center}
+:root[data-product="orbit"] .pulse-stats,:root[data-product="orbit"] .stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:8px 0 10px}
+:root[data-product="orbit"] .pulse-stat,:root[data-product="orbit"] .stat{padding:9px 11px;min-height:64px;border-radius:12px}
+:root[data-product="orbit"] .pulse-stat strong{font-size:23px;line-height:1.1}
+:root[data-product="orbit"] .orbit-day-shell{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+:root[data-product="orbit"] .orbit-day-shell>.pulse-hero{order:0;margin:0}
+:root[data-product="orbit"] .orbit-day-shell>.day-next{order:1;margin:0;padding:11px 14px}
+:root[data-product="orbit"] .orbit-day-shell>.pulse-stats{order:2;margin:0}
+:root[data-product="orbit"] .orbit-day-shell>.pulse-layout{display:grid;order:3;grid-template-columns:minmax(0,1.35fr) minmax(0,.85fr);gap:10px;align-items:start}
+:root[data-product="orbit"] .orbit-day-shell .pulse-layout>.pulse-panel{order:0}
+:root[data-product="orbit"] .orbit-day-shell .pulse-side{display:grid;order:1;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+:root[data-product="orbit"] .orbit-day-shell>.pulse-owner-note{order:4}
+:root[data-product="orbit"] .pulse-panel{min-width:0;padding:12px}
+:root[data-product="orbit"] .pulse-task{min-width:0;gap:7px}
+:root[data-product="orbit"] .pulse-task-title{overflow-wrap:anywhere}
+:root[data-product="orbit"] .ch-people{display:flex;overflow-x:auto;gap:7px;scrollbar-width:thin}
+:root[data-product="orbit"] .ch-person{min-width:100px;flex:1 1 100px;padding:8px}
+:root[data-product="orbit"] .ch-days{overflow-x:auto;grid-template-columns:repeat(7,minmax(64px,1fr));gap:5px;scrollbar-width:thin}
+:root[data-product="orbit"] .ch-datebar{gap:6px;flex-wrap:wrap}
+:root[data-product="orbit"] .ch-board{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:start}
+:root[data-product="orbit"] #main[data-orbit-view="choreo"] .ch-board>.pulse-panel{min-width:0;max-height:none;overflow:visible;padding:10px}
+:root[data-product="orbit"] #main[data-orbit-view="choreo"] .ch-board>.pulse-panel>.ch-scroll{max-height:none;overflow:visible;scrollbar-gutter:auto}
+:root[data-product="orbit"] .ch-board .pulse-actions{gap:5px;flex-wrap:wrap}
+:root[data-product="orbit"] .ch-board .ch-datebar input{flex:1 1 130px;width:auto;min-width:0}
+:root[data-product="orbit"] .ch-board .ch-datebar select{max-width:100%;min-width:0}
+:root[data-product="orbit"] .ch-board .ch-title{overflow-wrap:anywhere}
+:root[data-product="orbit"] .ch-board :is(.ch-tap-pick,.ch-tap-target,.pulse-iconbtn){min-height:44px}
+:root[data-product="orbit"] .panel-header{padding:10px 12px;flex-wrap:wrap;gap:7px}
+:root[data-product="orbit"] .calendar-tools{padding:0 10px 10px;gap:6px;flex-wrap:wrap}
+:root[data-product="orbit"] .calendar-grid-scroll{overflow-x:auto;max-width:100%;scrollbar-width:thin}
+:root[data-product="orbit"] .calendar-grid .weekday{font-size:11px;padding:6px 0}
+:root[data-product="orbit"] .calendar-grid .day{min-height:63px;padding:4px;min-width:0}
+:root[data-product="orbit"] .calendar-grid .day-num{width:26px;height:26px;font-size:14px}
+:root[data-product="orbit"] .calendar-grid .event-pill{max-width:100%;min-width:0;overflow:hidden;font-size:11px;line-height:1.2;padding:4px}
+:root[data-product="orbit"] .calendar-grid .event-pill span:last-child{display:inline;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:root[data-product="orbit"] .calendar-grid .day.selected{outline:2px solid #6755d5;outline-offset:-2px}
+:root[data-product="orbit"] .calendar-grid.month-grid .orbit-mobile-day-count{display:inline-grid;place-items:center;min-width:17px;height:17px;border-radius:5px;background:#e7e2ff;color:#4939a3;font-size:10px}
+:root[data-product="orbit"] .calendar-grid.week-grid{min-width:0}
+:root[data-product="orbit"] .orbit-agenda-jump{display:block;width:calc(100% - 20px);margin:8px 10px;min-height:44px}
+:root[data-product="orbit"] #orbitDayAgenda{min-width:0;scroll-margin-top:8px}
+:root[data-product="orbit"] .perspective-nav{display:flex;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;gap:7px;padding:3px 1px 8px;margin-bottom:8px}
+:root[data-product="orbit"] .perspective-tab{flex:1 0 120px;min-height:48px;padding:8px;scroll-snap-align:start}
+:root[data-product="orbit"] .perspective-tab small{font-size:10px}
+:root[data-product="orbit"] .work-toolbar{gap:6px;flex-wrap:wrap}
+:root[data-product="orbit"] .gantt-scroll{max-height:65dvh;overflow:auto;overscroll-behavior-inline:contain}
+:root[data-product="orbit"] :is(.gantt-left-label,.gantt-name){flex:0 0 148px;min-width:148px;width:148px;padding:7px}
+:root[data-product="orbit"] .gantt-table{width:calc(148px + var(--orbit-timeline-width))!important}
+:root[data-product="orbit"] .gantt-name button{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.3}
+:root[data-product="orbit"] .kanban-scroller{max-width:100%;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;padding-inline:10px}
+:root[data-product="orbit"] .kanban-board{grid-template-columns:repeat(5,minmax(205px,1fr));min-width:1060px}
+:root[data-product="orbit"] .kanban-column{scroll-snap-align:start}
+:root[data-product="orbit"] .agile-actions button{min-width:44px;min-height:44px}
+:root[data-product="orbit"] .overlay{align-items:flex-start;padding:6px max(10px,var(--orbit-land-right)) 6px max(10px,var(--orbit-land-left))}
+:root[data-product="orbit"] .modal{max-height:calc(var(--orbit-visual-height,100dvh) - 12px - var(--mobile-safe-bottom));scroll-padding-block:60px 72px}
+:root[data-product="orbit"] .modal-head{position:sticky;top:0;background:white;padding:8px 14px;z-index:3}
+:root[data-product="orbit"] .modal-actions{position:sticky;bottom:0;margin-top:12px;background:white;z-index:2;padding:6px 0}
+:root[data-product="orbit"] .modal-actions .right>*{min-height:44px}
+:root[data-product="orbit"] .drawer{height:var(--orbit-visual-height,100dvh);padding-bottom:var(--mobile-safe-bottom)}
+:root[data-product="orbit"] :is(.close-x,.icon-btn,.tiny-check,.mode-toggle button){min-height:44px;min-width:44px}
+}
+@media (orientation: landscape) and (max-height: 600px) and (max-width: 1180px) and (any-pointer: coarse) and (min-width:700px){
+:root[data-product="orbit"] :is(#main[data-orbit-view="calendar"],#main[data-orbit-view="work"]) .panels{grid-template-columns:minmax(0,1.65fr) minmax(210px,.9fr);gap:10px;align-items:start}
+:root[data-product="orbit"] .calendar-grid.week-grid .event-pill span:last-child{white-space:normal}
+}
+@media (orientation: landscape) and (max-height: 600px) and (max-width: 1180px) and (any-pointer: coarse) and (max-width:540px){
+:root[data-product="orbit"] .ch-board,:root[data-product="orbit"] .orbit-day-shell>.pulse-layout{grid-template-columns:minmax(0,1fr)}
+:root[data-product="orbit"] .mobile-nav button{gap:3px}
+:root[data-product="orbit"] .mobile-nav .orbit-mobile-label{font-size:10px}
+:root[data-product="orbit"] .pulse-stats,:root[data-product="orbit"] .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
