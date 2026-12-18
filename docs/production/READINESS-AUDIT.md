@@ -30,3 +30,6 @@ Current singleton workspace and organisation schema is suitable for evaluation a
 - [Multiple permissive policies](https://supabase.com/docs/guides/database/database-linter?lint=0006_multiple_permissive_policies)
 
 See [defect register](DEFECT-REGISTER.md), [acceptance matrix](UAT-MATRIX.md), [release procedure](RELEASE-PROCESS.md). Release after all blockers are closed with evidence and owner approval.
+
+### Post-audit containment and controls — 18 December 2026
+Committed the local release gate and 29-file deployment allowlist, refreshed fingerprints, and added root `.assetsignore`. Tested on the live Workers endpoint after deployment: `index.html` HTTP 200; audit document, sampled test and sampled SQL migration each HTTP 404. Development-source containment verified for these sampled paths. The full allowlist artifact has not been deployed: legacy/demo route retirement and complete package acceptance are still pending. No runtime business logic or database permission changed. All 11 suites, 28 runtime fingerprints and 21 JavaScript syntax checks passed.

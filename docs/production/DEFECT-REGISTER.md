@@ -4,8 +4,8 @@ Priority: P0 critical (block all release), P1 high (block commercial release), P
 
 | ID | Priority | Finding | Acceptance / next action | Status |
 |---|---|---|---|---|
-| ORB-001 | P1 | Public hosting serves tests, SQL migrations, readme and legacy/demo pages | Deploy only approved runtime artifact, verify excluded routes return 404/403 and required routes work | Packaging implemented; deployment pending |
-| ORB-002 | P1 | Stale release fingerprints, no automated repo gate | Current fingerprints, repeatable fail-closed local tests and artifact; verify deployed manifest / hashes | Implemented locally; deploy verification pending |
+| ORB-001 | P1 | Public hosting serves tests, SQL migrations, readme and legacy/demo pages | Deploy only approved runtime artifact, verify excluded routes return 404/403 and required routes work | Root exclusion deployed; sampled docs/test/SQL now 404; full allowlist deployment pending |
+| ORB-002 | P1 | Stale release fingerprints, no automated repo gate | Current fingerprints, repeatable fail-closed local tests and artifact; verify deployed manifest / hashes | Implemented; root deployment and sample exclusion verified; full package acceptance pending |
 | ORB-003 | P1 | 31 authenticated-callable privileged functions | Inventory SQL, validate role/record scope, test authorised and denied roles incl CEO/COO, ordinary member and inactive user; preserve legitimate operations | Open |
 | ORB-004 | P1 | Leaked-password protection disabled | Review plan availability/cost; enable where supported, otherwise document compensating policy | Open; no paid change authorised |
 | ORB-005 | P1 | Shared-tenant isolation unproven; singleton workspace model | Choose isolated per-customer deployment or redesign tenancy; demonstrate no cross-customer data access | Open; blocks shared SaaS |
