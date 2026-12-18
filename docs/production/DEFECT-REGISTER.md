@@ -19,4 +19,8 @@ Priority: P0 critical (block all release), P1 high (block commercial release), P
 | ORB-013 | P1 | No independent authenticated six-stage calendar completion evidence | Verify both calendars, six stages, duplicates, edits/cancellation, notes retained | Transport fixed; aggregate import observed; UAT pending |
 | ORB-014 | P2 | Repository workflow not automated | Run local release gate each change; enable automated CI only after checking owner's available credits | Local gate implemented |
 
-No destructive production test, credential exposure, access-policy change, paid plan change or commercial certification is authorised by this register.
+| ORB-015 | P0 | Unnecessary TRUNCATE/TRIGGER grants on three core tables | Revoke from application roles; verify catalog, no destructive test | Candidate staged; confirmation expired, still open |
+| ORB-016 | P1 | Non-CEO admin can affect executive account status; removal lacks shared membership lock | Approved security migration; role scope and concurrent removal verification | Candidate staged, not applied |
+| ORB-017 | P1 | Existing calendar assignment update is missing permissive RLS policy | Match existing coordinator scope and four granted fields; fixture tests | Candidate staged, not applied |
+
+See [R6.8 authorisation review](R68-AUTHORISATION-REVIEW.md). No destructive production test, credential exposure, access-policy change, paid plan change or commercial certification is authorised by this register.
