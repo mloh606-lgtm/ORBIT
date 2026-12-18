@@ -151,20 +151,14 @@ html:has(#modalRoot .overlay),body:has(#modalRoot .overlay){overflow:hidden!impo
 <script src="./orbit-library.js?v=r48b"></script><script src="orbit-config.js"></script>
 <script src="./orbit-google-calendar.js?v=horizon-r67"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="./orbit-utils-r71.js"></script>
 <script>
 (()=>{'use strict';
+const {localDate,localDateTime,dateObj,shiftDays,monthDelta,niceDate,html,uid}=window.ORBIT_UTILS;
 const STORAGE='orbit_team_organiser_v3_cloud_cache';const COLORS=['#7762D9','#E8954F','#26A99B','#DE6C95','#4E8DD7'];
 const NAV=[['pulse','✦','My Day'],['choreo','↝','Choreographer'],['calendar','▦','Calendar'],['work','▤','Work perspectives'],['customers','♧','Customers'],['library','▤','Library'],['activities','☑','Team Activities'],['team','♙','Team'],['data','⇩','Data & backup']];
 let TODAY=localDate(new Date());let state={view:'pulse',selectedDate:TODAY,monthCursor:TODAY.slice(0,7),calendarMode:'month',teamFilter:'all',customerQuery:'',customerStatus:'all',activityQuery:'',activityFilter:'all',detailId:null,workMode:'gantt',workTeam:'all',workCustomer:'all',workAnchor:TODAY,workSpan:35,workSprint:'',workIncludeMeetings:false};let data;let sampleVisible=false;state.customerView='cards';state.customerSort='name';state.calendarHeat=false;
-function localDate(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function rollDay(){const next=localDate(new Date());if(next===TODAY)return false;const prior=TODAY;TODAY=next;for(const key of ['selectedDate','pulseDate','workAnchor'])if(state[key]===prior)state[key]=next;if(state.monthCursor===prior.slice(0,7))state.monthCursor=next.slice(0,7);return true}
-function localDateTime(d){return localDate(d)+'T'+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0')}
-function dateObj(s){const [y,m,d]=String(s).split('-').map(Number);return new Date(y,m-1,d||1)}
-function shiftDays(s,n){const d=dateObj(s);d.setDate(d.getDate()+n);return localDate(d)}
-function monthDelta(s,n){const d=dateObj(s+'-01');d.setMonth(d.getMonth()+n);return localDate(d).slice(0,7)}
-function niceDate(s,opts){try{return dateObj(s).toLocaleDateString('en-MY',opts||{day:'numeric',month:'short',year:'numeric'})}catch{return s}}
-function html(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function uid(){return 'id_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9)}
 function member(id){const original=orbitRenderLookup(data.members,id)||{id,name:'Former member',color:'#9fa4b4'};const i=Number(String(id).replace(/^m/,''));const listed=cloudRoster.find(m=>m.member_slot===i);return listed?{...original,name:listed.display_name||original.name}:original}
 function customer(id){return orbitRenderLookup(data.customers,id)}
 function canEditTask(a){return !a||!cloudReady||a.createdBy==='m'+cloudSlot}
