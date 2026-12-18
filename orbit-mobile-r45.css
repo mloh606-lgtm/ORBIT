@@ -230,3 +230,111 @@ body{overflow-wrap:break-word}
 :root[data-product="orbit"] .mobile-nav .orbit-mobile-label{font-size:10px}
 :root[data-product="orbit"] .pulse-stats,:root[data-product="orbit"] .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* ORBIT R62: control placement. Navigation, scope/filter, record actions and form
+   actions have distinct, predictable groups. No scheduling/access rules change. */
+:root[data-product="orbit"] .topbar{display:grid;grid-template-columns:minmax(140px,1fr) minmax(0,auto) minmax(0,auto);gap:6px 12px;align-items:center;padding-block:12px}
+:root[data-product="orbit"] .topbar>div:first-child{grid-column:1;grid-row:1;min-width:0}
+:root[data-product="orbit"] .top-controls{display:contents}
+:root[data-product="orbit"] :is(.orbit-header-quick,.orbit-header-scope,.orbit-account-info,.orbit-account-actions){display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
+:root[data-product="orbit"] .orbit-header-quick{grid-column:2;grid-row:1;justify-content:flex-end}
+:root[data-product="orbit"] .orbit-header-scope{grid-column:3;grid-row:1;justify-content:flex-end}
+:root[data-product="orbit"] .orbit-header-scope .btn.primary{flex:none}
+:root[data-product="orbit"] .orbit-header-scope .label-small{white-space:nowrap;font-size:11px}
+:root[data-product="orbit"] .orbit-header-scope .user-control{padding:5px 8px;min-height:34px;min-width:0}
+:root[data-product="orbit"] .orbit-header-scope select{max-width:155px}
+:root[data-product="orbit"] #orbitCloudTools{grid-column:2/-1;grid-row:2;display:flex;justify-content:flex-end;align-items:center;gap:10px;min-width:0}
+:root[data-product="orbit"] #orbitCloudTools:empty{display:none}
+:root[data-product="orbit"] .orbit-account-info{gap:5px 10px}
+:root[data-product="orbit"] .orbit-account-actions{gap:4px;padding-left:8px;border-left:1px solid var(--border)}
+:root[data-product="orbit"] .orbit-account-actions .btn{font-size:11px}
+:root[data-product="orbit"] .orbit-action-cluster{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
+:root[data-product="orbit"] .orbit-action-cluster:empty{display:none}
+:root[data-product="orbit"] .orbit-control-bar{display:flex;align-items:center;justify-content:flex-start;gap:8px 12px;flex-wrap:wrap;min-width:0}
+:root[data-product="orbit"] .orbit-control-field{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
+:root[data-product="orbit"] .orbit-control-field label{font-size:11px;font-weight:650;color:#646b81;white-space:nowrap}
+:root[data-product="orbit"] :is(.orbit-control-field,.orbit-control-bar) :is(input,select){max-width:100%;min-width:0}
+:root[data-product="orbit"] .orbit-period-actions{gap:4px;flex-wrap:nowrap}
+:root[data-product="orbit"] .orbit-period-actions .btn{margin:0}
+:root[data-product="orbit"] .orbit-record-toolbar{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:12px}
+:root[data-product="orbit"] .orbit-search-row{display:flex;align-items:center;gap:8px;min-width:0}
+:root[data-product="orbit"] .orbit-search-row .search{flex:1 1 220px;min-width:0;max-width:440px;width:auto}
+:root[data-product="orbit"] .orbit-search-row .micro{margin-left:auto;white-space:nowrap;flex:none}
+:root[data-product="orbit"] .orbit-filter-row{display:flex;align-items:center;justify-content:flex-start;gap:8px!important;flex-wrap:wrap;min-width:0}
+:root[data-product="orbit"] .orbit-filter-row .orbit-sort-field{margin-left:auto}
+:root[data-product="orbit"] .orbit-segmented{display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px;padding:3px;border:1px solid #e1e3ed;border-radius:10px;background:#f5f5fa;max-width:100%;min-width:0}
+:root[data-product="orbit"] .orbit-segmented>.btn{border:0;background:transparent;color:#51586e;border-radius:7px;box-shadow:none;font-size:11px;padding:7px 10px}
+:root[data-product="orbit"] .orbit-segmented>.btn.primary{background:#6755d5;color:white;box-shadow:none}
+:root[data-product="orbit"] .pulse-task{grid-template-columns:26px minmax(0,1fr);align-items:start;gap:7px}
+:root[data-product="orbit"] .orbit-task-actions{grid-column:2/-1;justify-content:flex-start;gap:5px 10px;margin-top:3px;align-items:center}
+:root[data-product="orbit"] .orbit-task-actions .orbit-task-open{order:0}
+:root[data-product="orbit"] .orbit-task-actions .orbit-task-open button[data-action="edit-activity"]{font-weight:700;color:#5745bd;border-color:#d7cdf9;background:#f5f1ff}
+:root[data-product="orbit"] .orbit-task-actions .ch-tap-actions{order:1;padding:0;gap:5px}
+:root[data-product="orbit"] .orbit-task-actions .orbit-rank-actions{order:2;margin-left:auto;flex-wrap:nowrap}
+:root[data-product="orbit"] .orbit-task-actions .pulse-iconbtn{padding:0 9px}
+:root[data-product="orbit"] .orbit-source-actions{display:flex;flex-direction:column;align-items:stretch;gap:6px}
+:root[data-product="orbit"] .orbit-source-actions .orbit-action-cluster{justify-content:flex-start;gap:5px}
+:root[data-product="orbit"] .orbit-source-actions .orbit-action-cluster+.orbit-action-cluster{border-top:1px solid #eae9f1;padding-top:5px}
+:root[data-product="orbit"] .ch-tap-pick.primary[aria-pressed="true"]{background:#ede8ff;color:#5140b5;border-color:#8875d9;box-shadow:none}
+:root[data-product="orbit"] .ch-response-actions{gap:5px;padding:7px 8px}
+:root[data-product="orbit"] .orbit-pool-filter{display:flex;align-items:center;gap:6px;margin:8px 0}
+:root[data-product="orbit"] .orbit-pool-filter input{flex:1 1 140px;min-width:0;width:auto}
+:root[data-product="orbit"] .orbit-pool-filter select{flex:0 1 auto}
+:root[data-product="orbit"] .orbit-calendar-legend{flex:1 1 100%;margin:0;gap:7px}
+:root[data-product="orbit"] .calendar-tools .filter-input{margin-left:auto}
+:root[data-product="orbit"] .month-toolbar{justify-content:flex-end;gap:7px;flex-wrap:wrap}
+:root[data-product="orbit"] .orbit-nudge-actions{gap:5px;padding-top:6px}
+:root[data-product="orbit"] .orbit-nudge-actions .pulse-iconbtn[data-choice="accept"]{background:#6755d5;color:#fff;border-color:#6755d5;font-weight:700}
+:root[data-product="orbit"] .orbit-drawer-actions{margin-top:12px}
+:root[data-product="orbit"] .orbit-project-actions{margin-top:8px}
+:root[data-product="orbit"] .orbit-project-actions button[data-action="project-add-milestone"]{background:#6755d5;color:#fff;border-color:#6755d5}
+:root[data-product="orbit"] .modal-actions{gap:8px;border-top:1px solid #ececf3;padding-top:10px}
+:root[data-product="orbit"] .orbit-modal-secondary{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+:root[data-product="orbit"] .orbit-modal-secondary:empty{display:none}
+:root[data-product="orbit"] .modal-actions .right{margin-left:auto;display:flex;gap:6px;align-items:center}
+:root[data-product="orbit"] .modal-actions .right .btn{min-width:90px}
+@media(max-width:1100px){
+:root[data-product="orbit"] .topbar{grid-template-columns:minmax(0,1fr) minmax(0,auto)}
+:root[data-product="orbit"] .orbit-header-scope{grid-column:2;grid-row:1}
+:root[data-product="orbit"] .orbit-header-quick{grid-column:1;grid-row:2;justify-content:flex-start}
+:root[data-product="orbit"] #orbitCloudTools{grid-column:2;grid-row:2}
+:root[data-product="orbit"] .orbit-header-scope .label-small{display:none}
+}
+@media(max-width:600px){
+:root[data-product="orbit"] .topbar{grid-template-columns:minmax(0,1fr);gap:7px!important}
+:root[data-product="orbit"] .topbar>div:first-child{grid-row:1;grid-column:1}
+:root[data-product="orbit"] .orbit-header-scope{grid-column:1;grid-row:2;justify-content:space-between}
+:root[data-product="orbit"] .orbit-header-quick{grid-column:1;grid-row:3;justify-content:flex-start}
+:root[data-product="orbit"] #orbitCloudTools{grid-column:1;grid-row:4;justify-content:space-between;gap:5px}
+:root[data-product="orbit"] .orbit-header-scope .user-control{flex:1;min-height:44px}
+:root[data-product="orbit"] .orbit-header-scope select{max-width:100%;width:100%}
+:root[data-product="orbit"] .orbit-cloud-email{max-width:130px}
+:root[data-product="orbit"] .orbit-filter-row .orbit-sort-field{margin-left:0}
+:root[data-product="orbit"] .orbit-filter-row .orbit-segmented{flex:1 1 auto}
+:root[data-product="orbit"] .orbit-filter-row .orbit-segmented>.btn{flex:1 1 auto}
+:root[data-product="orbit"] .orbit-filter-row>.filter-input{flex:1}
+:root[data-product="orbit"] .orbit-segmented>.btn{min-height:44px;padding:6px 8px}
+:root[data-product="orbit"] .orbit-control-field{flex:1 1 auto}
+:root[data-product="orbit"] .orbit-record-toolbar .orbit-search-row .search{max-width:none}
+:root[data-product="orbit"] .orbit-task-actions{grid-column:2/-1;gap:5px}
+:root[data-product="orbit"] .orbit-task-actions .orbit-rank-actions{margin-left:auto}
+:root[data-product="orbit"] .orbit-source-actions .orbit-action-cluster>.btn{flex:0 1 auto;white-space:normal}
+:root[data-product="orbit"] .calendar-tools .filter-input{margin-left:0;flex:1}
+:root[data-product="orbit"] .modal-actions .right{width:100%;flex:1 1 100%;margin:0}
+:root[data-product="orbit"] .modal-actions .right>*{flex:1 1 90px}
+}
+@media(max-width:590px),(orientation: landscape) and (max-height:600px) and (max-width:1180px) and (any-pointer:coarse){
+/* These exact shortcuts remain in the existing More navigation on mobile. */
+:root[data-product="orbit"] .orbit-header-quick{display:none}
+:root[data-product="orbit"] #orbitCloudTools{grid-column:1/-1;grid-row:3;justify-content:space-between}
+:root[data-product="orbit"] .orbit-account-info{flex:1 1 130px}
+:root[data-product="orbit"] .orbit-account-actions{flex:none}
+:root[data-product="orbit"] .orbit-task-actions .pulse-iconbtn{min-height:44px;min-width:44px}
+:root[data-product="orbit"] .orbit-action-cluster>.btn{min-height:44px}
+}
+@media (orientation:landscape) and (max-height:600px) and (max-width:1180px) and (any-pointer:coarse) and (min-width:601px){
+:root[data-product="orbit"] .topbar{grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:4px 8px}
+:root[data-product="orbit"] .orbit-header-scope{grid-column:2;grid-row:1}
+:root[data-product="orbit"] #orbitCloudTools{grid-row:2;justify-content:space-between}
+:root[data-product="orbit"] .orbit-header-scope .label-small{display:none}
+}
