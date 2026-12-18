@@ -639,6 +639,8 @@ let cloudStatus = 'Not connected', cloudSyncTimer = null, cloudAuthMode = 'login
 let cloudIsAdmin=false, cloudRoster=[];
 const deepCopy = value => JSON.parse(JSON.stringify(value));
 const sameJson = (a,b) => JSON.stringify(a) === JSON.stringify(b);
+// Comparison only: canonicalise top-level fields without cloning nested workspace records.
+function cloudMatchesBase(value,base){return sameJson({...value,activeUserId:'m1',isSample:false},base)}
 function cloudCanonical(value){
   const out=deepCopy(value);out.activeUserId='m1';out.isSample=false;
   return out;
@@ -741,7 +743,7 @@ async function cloudWrite(){
       });
       if(!error){
         cloudRevision=Number(newRevision);cloudBase=deepCopy(latest);
-        if(sameJson(latest,cloudCanonical(data))){try{localStorage.removeItem(CLOUD_BACKUP_KEY)}catch(_e){}}
+        if(cloudMatchesBase(data,latest)){try{localStorage.removeItem(CLOUD_BACKUP_KEY)}catch(_e){}}
         cloudStatusSet('Cloud saved');
       }else if(/ORBIT_REVISION_CONFLICT|40001|could not serialize|revision conflict/i.test(error.message||'')&&attempts<3){
         attempts++;
@@ -752,7 +754,7 @@ async function cloudWrite(){
         cloudSetData(merged);
         cloudQueue=true;
       }else throw new Error(error.message);
-    }while(cloudQueue||!sameJson(cloudCanonical(data),cloudBase));
+    }while(cloudQueue||!cloudMatchesBase(data,cloudBase));
   }catch(err){
     cloudStatusSet('Unsaved changes — export backup');
     toast('Cloud save failed: '+err.message+' Export a JSON backup.');
@@ -772,9 +774,9 @@ async function cloudRefresh(){
     if(!cloudReady||cloudWriting||document.getElementById('activeForm')||document.querySelector('.dragging'))return;
     const dateChanged=rollDay();
     if(!window.orbitCookieRefreshAt||Date.now()-window.orbitCookieRefreshAt>60000){window.orbitCookieRefreshAt=Date.now();cloudClient.rpc('orbit_cookie_refresh').then(r=>{if(r.error)console.warn('Cookie ledger refresh',r.error.message)});}
-    if(Number(row.revision)===cloudRevision){if(!sameJson(cloudCanonical(data),cloudBase)){await cloudWrite();return}cloudStatusSet('Cloud saved');if((dateChanged||['pulse','team','commercial'].includes(state.view))&&!document.getElementById('activeForm')&&!document.querySelector('.dragging'))render(true);return;}
+    if(Number(row.revision)===cloudRevision){if(!cloudMatchesBase(data,cloudBase)){await cloudWrite();return}cloudStatusSet('Cloud saved');if((dateChanged||['pulse','team','commercial'].includes(state.view))&&!document.getElementById('activeForm')&&!document.querySelector('.dragging'))render(true);return;}
     if(!validShape(row.payload))throw Error('Remote workspace format invalid; existing records preserved.');const remote=cloudCanonical(row.payload);
-    if(!sameJson(cloudCanonical(data),cloudBase)){
+    if(!cloudMatchesBase(data,cloudBase)){
       cloudQueue=true;await cloudWrite();return;
     }
     cloudRevision=Number(row.revision);cloudBase=deepCopy(remote);
@@ -834,7 +836,7 @@ async function cloudBoot(){
   if(sessionInfo?.session)await cloudOpen();else cloudAuthForm('login');
   document.getElementById('orbitCloudTools').addEventListener('click',async e=>{
     if(e.target.id==='orbitSignOut'){
-      if(cloudWriting||!sameJson(cloudCanonical(data),cloudBase)){
+      if(cloudWriting||!cloudMatchesBase(data,cloudBase)){
         alert('Some changes are still unsaved. Export a backup and complete sync before signing out.');return;
       }
       cloudReady=false;window.ORBIT_ORGANISATION?.clear();clearInterval(cloudSyncTimer);await cloudClient.auth.signOut();cloudAuthForm('login');
