@@ -1,12 +1,12 @@
 {
   "release": "Control Tower R5.9E.2",
-  "orbit_release": "ORBIT Horizon R6.7",
-  "source_commit": "b0a538b0a5293b4935addca132ea91d66bbaf710",
+  "orbit_release": "ORBIT R7.0 RC1",
+  "source_commit": "152eb067e7aefafe7d81d975c16a317db0c41785",
   "baseline_source_commit": "b0a538b0a5293b4935addca132ea91d66bbaf710",
-  "verification": "18 Dec 2026 audit: 11/11 existing offline suites passed; active page and sampled runtime files match serving baseline; authenticated UAT and recovery pending.",
+  "verification": "Candidate only: 28 runtime fingerprints reconciled on 18 Dec 2026; regression gate, authenticated UAT and deployment approval pending. Prior offline results do not certify this candidate.",
   "git_blob_sha1": {
     "_headers": "369b092cb77ef2b31d3baa5f8c2c9a62df5355d0",
-    "index.html": "a9e9f69e41e2823d783987b65a68103e59636c23",
+    "index.html": "76b8d64b53ca9ef078cb283c6d50d9bf66ff8ac8",
     "foreward.html": "419ac788a139aeecbe5fc51b34e4c480dc475140",
     "admin.html": "f4dd12696efc26ecc16fb18b7890b289bd39cee3",
     "horizon.html": "e33f6bef14698c0081290b2dbd36180d44ad9bd2",
