@@ -438,6 +438,16 @@ html{scrollbar-gutter:stable}
 :root[data-product="orbit"] .workspace>.topbar:is([data-orbit-view="pulse"],[data-orbit-view="customers"]) .orbit-header-scope>.label-small,:root[data-product="orbit"] .workspace>.topbar:is([data-orbit-view="pulse"],[data-orbit-view="customers"]) .orbit-header-scope>.user-control{display:none!important}
 }
 </style>
+<style id="orbit-mobile-task-action-grid">
+@media(max-width:900px){
+:root[data-product="orbit"] .pulse-task .orbit-task-actions{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px!important;width:100%;min-width:0;grid-column:2/-1;justify-content:stretch!important}
+:root[data-product="orbit"] .pulse-task .orbit-task-open{display:contents!important}
+:root[data-product="orbit"] .pulse-task .orbit-rank-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));grid-column:3/5;grid-row:2;gap:5px!important;border:0!important;padding:0!important;margin:0!important}
+:root[data-product="orbit"] .pulse-task .orbit-task-actions .pulse-iconbtn{width:100%;min-width:0!important;min-height:44px!important;height:44px!important;padding:0 3px!important;margin:0!important;font-size:12px!important;white-space:nowrap;box-sizing:border-box}
+:root[data-product="orbit"] .pulse-task .orbit-task-open [data-action="loop-complete"]{grid-column:3/5;grid-row:1}
+:root[data-product="orbit"] .pulse-task .orbit-task-open [data-action="pulse-nudge-tap"]{grid-column:1/3;grid-row:2}
+}
+</style>
 </head>
 <body><a class="r47-skip" href="#main">Skip to main content</a>
 <div id="cloudAuthRoot" class="orbit-auth-root" aria-live="polite"><div class="orbit-auth-card"><h1>Connecting Orbit…</h1></div></div>
