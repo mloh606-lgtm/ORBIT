@@ -334,8 +334,8 @@ html{scrollbar-gutter:stable}
 
 .orbit-week-scroll .orbit-week-toggle{position:sticky;top:0;z-index:5;background:var(--surface,#fff)}.orbit-week-scroll .orbit-week-toggle[aria-expanded="true"]{background:var(--surface,#fff)}
 
-.orbit-week-scroll{max-height:55vh;overflow:auto;overscroll-behavior-y:auto;overflow-anchor:none}.orbit-week-block{margin:0;border-top:1px solid var(--border)}.orbit-week-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;border:0;background:var(--soft);color:var(--ink);font-weight:700;padding:8px 12px;min-height:44px;font-size:12px}.orbit-week-toggle:after{content:'⌄';font-size:16px}.orbit-week-toggle[aria-expanded="true"]{background:transparent}.orbit-week-toggle[aria-expanded="true"]:after{content:'⌃'}.orbit-week-grid-wrap{overflow-x:auto;max-width:100%}@media(max-width:600px){.orbit-week-toggle{font-size:13px}}
-.orbit-week-history{display:none}.orbit-week-history:empty{display:none}@media(max-width:600px){.orbit-week-scroll{max-height:48vh;min-height:240px;overscroll-behavior-y:auto}}
+.orbit-week-scroll{max-height:55vh;overflow:auto;overscroll-behavior-y:contain;overflow-anchor:none}.orbit-week-block{margin:0;border-top:1px solid var(--border)}.orbit-week-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;border:0;background:var(--soft);color:var(--ink);font-weight:700;padding:8px 12px;min-height:44px;font-size:12px}.orbit-week-toggle:after{content:'⌄';font-size:16px}.orbit-week-toggle[aria-expanded="true"]{background:transparent}.orbit-week-toggle[aria-expanded="true"]:after{content:'⌃'}.orbit-week-grid-wrap{overflow-x:auto;max-width:100%}@media(max-width:600px){.orbit-week-toggle{font-size:13px}}
+.orbit-week-history{display:none}.orbit-week-history:empty{display:none}@media(max-width:600px){.orbit-week-scroll{max-height:48vh;min-height:240px;overscroll-behavior-y:contain}}
 </style>
 </head>
 <body><a class="r47-skip" href="#main">Skip to main content</a>
@@ -675,7 +675,7 @@ function orbitWeekInit(){
  }
  el.addEventListener('wheel',e=>{const now=Date.now(),fresh=now-lastWheel>250;lastWheel=now;if(snapLocked&&!fresh){e.preventDefault();return}if(fresh)snapLocked=false;if(e.deltaY>0)forwardArmed=true;if(e.deltaY<0&&el.scrollTop<=EDGE){e.preventDefault();reopenPrevious()}},{passive:false});
  el.addEventListener('touchstart',e=>{touchY=e.touches[0].clientY;headerPull=!!e.target.closest('.orbit-week-toggle');touchUsed=false;snapLocked=false;forwardArmed=true},{passive:true});
- el.addEventListener('touchmove',e=>{if(headerPull&&touchY!==null&&e.touches[0].clientY>touchY){if(e.cancelable)e.preventDefault();if(!touchUsed&&e.touches[0].clientY-touchY>TOUCH_THRESHOLD){touchUsed=reopenPrevious(true);if(touchUsed){snapLocked=true;forwardArmed=false}}return}if(snapLocked){e.preventDefault();return}if(!touchUsed&&touchY!==null&&e.touches[0].clientY-touchY>TOUCH_THRESHOLD&&el.scrollTop<=EDGE){e.preventDefault();touchUsed=reopenPrevious()}},{passive:false});
+ el.addEventListener('touchmove',e=>{if(headerPull&&touchY!==null&&e.touches[0].clientY>touchY){if(e.cancelable)e.preventDefault();if(!touchUsed&&e.touches[0].clientY-touchY>TOUCH_THRESHOLD){touchUsed=reopenPrevious(true);if(touchUsed){snapLocked=true;forwardArmed=false}}return}if(snapLocked){e.preventDefault();return}if(touchY!==null&&e.touches[0].clientY>touchY&&el.scrollTop<=EDGE){if(e.cancelable)e.preventDefault();if(!touchUsed&&e.touches[0].clientY-touchY>TOUCH_THRESHOLD)touchUsed=reopenPrevious()}},{passive:false});
  el.addEventListener('touchend',()=>{touchY=null;headerPull=false},{passive:true});
  el.scrollTop=0;history.scrollTop=history.scrollHeight;update();
 }
