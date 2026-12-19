@@ -656,16 +656,16 @@ function orbitWeekInit(){
  el.addEventListener('scroll',()=>{if(!pending){pending=true;requestAnimationFrame(update)}},{passive:true});
  let reverseAt=0,touchY=null,touchUsed=false;
  function reopenPrevious(){
-  if(el.scrollTop>2||!history.lastElementChild||Date.now()-reverseAt<350)return false;
+  if(el.scrollTop>2||Date.now()-reverseAt<350)return false;
   reverseAt=Date.now();
-  const previous=history.lastElementChild,start=previous.dataset.weekStart;
-  previous.remove();el.insertAdjacentHTML('afterbegin',markup(start,true));
+  const previous=history.lastElementChild,firstExisting=blocks()[0];if(!previous&&!firstExisting)return false;const start=previous?previous.dataset.weekStart:shiftDays(firstExisting.dataset.weekStart,-7);
+  previous?.remove();el.insertAdjacentHTML('afterbegin',markup(start,true));
   const first=blocks()[0];el.scrollTop=Math.max(0,first.offsetHeight-Math.min(100,el.clientHeight/3));
   history.scrollTop=history.scrollHeight;update();return true;
  }
- el.addEventListener('wheel',e=>{if(e.deltaY<0&&el.scrollTop<=2&&history.lastElementChild){e.preventDefault();reopenPrevious()}},{passive:false});
+ el.addEventListener('wheel',e=>{if(e.deltaY<0&&el.scrollTop<=2){e.preventDefault();reopenPrevious()}},{passive:false});
  el.addEventListener('touchstart',e=>{touchY=e.touches[0].clientY;touchUsed=false},{passive:true});
- el.addEventListener('touchmove',e=>{if(!touchUsed&&touchY!==null&&e.touches[0].clientY-touchY>28&&el.scrollTop<=2&&history.lastElementChild){e.preventDefault();touchUsed=reopenPrevious()}},{passive:false});
+ el.addEventListener('touchmove',e=>{if(!touchUsed&&touchY!==null&&e.touches[0].clientY-touchY>28&&el.scrollTop<=2){e.preventDefault();touchUsed=reopenPrevious()}},{passive:false});
  el.addEventListener('touchend',()=>{touchY=null},{passive:true});
  el.scrollTop=0;history.scrollTop=history.scrollHeight;update();
 }
