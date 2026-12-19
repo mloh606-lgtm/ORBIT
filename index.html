@@ -412,6 +412,17 @@ html{scrollbar-gutter:stable}
 :root[data-product="orbit"] .workspace>.topbar:is([data-orbit-view="pulse"],[data-orbit-view="customers"]) :is(#orbitHeaderCreate,.orbit-account-actions .btn){font-size:11px!important;padding:0 6px!important;min-width:0!important;white-space:nowrap!important;height:44px!important}
 }
 </style>
+<style id="orbit-header-compact-grid">
+@media(max-width:900px){
+:root[data-product="orbit"] .workspace>.topbar:is([data-orbit-view="pulse"],[data-orbit-view="customers"]) .top-controls{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important}
+:root[data-product="orbit"] .workspace>.topbar:is([data-orbit-view="pulse"],[data-orbit-view="customers"]) .orbit-header-scope{display:flex!important;grid-column:1!important;align-self:stretch;margin:0!important;padding:0!important}
+:root[data-product="orbit"] .workspace>.topbar:is([data-orbit-view="pulse"],[data-orbit-view="customers"]) #orbitCloudTools{grid-column:2/4!important;display:block!important;align-self:stretch}
+:root[data-product="orbit"] .workspace>.topbar:is([data-orbit-view="pulse"],[data-orbit-view="customers"]) .orbit-account-actions{display:grid!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px!important;width:100%;border:0!important;padding:0!important;margin:0!important}
+:root[data-product="orbit"] .workspace>.topbar:is([data-orbit-view="pulse"],[data-orbit-view="customers"]) :is(#orbitHeaderCreate,.orbit-account-actions .btn){width:100%!important;box-sizing:border-box;justify-content:center;display:flex;align-items:center;font-size:11px!important;padding:0 3px!important;gap:3px!important;margin:0!important}
+#orbitArrangeScope{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px}
+#orbitArrangePerson{width:100%;font-size:12px!important;padding:0 8px!important;box-sizing:border-box}
+}
+</style>
 </head>
 <body><a class="r47-skip" href="#main">Skip to main content</a>
 <div id="cloudAuthRoot" class="orbit-auth-root" aria-live="polite"><div class="orbit-auth-card"><h1>Connecting Orbit…</h1></div></div>
