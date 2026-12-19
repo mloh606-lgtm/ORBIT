@@ -458,6 +458,13 @@ html{scrollbar-gutter:stable}
 :root[data-product="orbit"] .orbit-day-controls .orbit-control-field input{width:100%;min-width:0}
 }
 </style>
+<style id="orbit-arrange-full-width">
+@media(max-width:900px){
+:root[data-product="orbit"] .workspace>.topbar #orbitArrangeScope{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:3px!important;width:100%;min-width:0}
+#orbitArrangeScope label{font-size:11px;margin:0}
+#orbitArrangeScope #orbitArrangePerson{width:100%!important;max-width:none!important;min-width:0;box-sizing:border-box}
+}
+</style>
 </head>
 <body><a class="r47-skip" href="#main">Skip to main content</a>
 <div id="cloudAuthRoot" class="orbit-auth-root" aria-live="polite"><div class="orbit-auth-card"><h1>Connecting Orbit…</h1></div></div>
