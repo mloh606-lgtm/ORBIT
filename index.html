@@ -654,6 +654,19 @@ function orbitWeekInit(){
  history.addEventListener('click',e=>{const btn=e.target.closest('.orbit-week-toggle');if(!btn)return;e.stopPropagation();const start=btn.dataset.date;const dates=[...history.querySelectorAll('.orbit-week-block'),...blocks()].map(b=>b.dataset.weekStart).filter(d=>d>=start).sort();for(const b of Array.from(history.children))if(b.dataset.weekStart>=start)b.remove();el.innerHTML=[...new Set(dates)].map(d=>markup(d,true)).join('');el.scrollTop=0;update()},{capture:true});
  el.addEventListener('click',e=>{const btn=e.target.closest('.orbit-week-toggle');if(!btn)return;e.stopPropagation();const b=btn.closest('.orbit-week-block');el.scrollTop=offset(b)},{capture:true});
  el.addEventListener('scroll',()=>{if(!pending){pending=true;requestAnimationFrame(update)}},{passive:true});
+ let reverseAt=0,touchY=null,touchUsed=false;
+ function reopenPrevious(){
+  if(el.scrollTop>2||!history.lastElementChild||Date.now()-reverseAt<350)return false;
+  reverseAt=Date.now();
+  const previous=history.lastElementChild,start=previous.dataset.weekStart;
+  previous.remove();el.insertAdjacentHTML('afterbegin',markup(start,true));
+  const first=blocks()[0];el.scrollTop=Math.max(0,first.offsetHeight-Math.min(100,el.clientHeight/3));
+  history.scrollTop=history.scrollHeight;update();return true;
+ }
+ el.addEventListener('wheel',e=>{if(e.deltaY<0&&el.scrollTop<=2&&history.lastElementChild){e.preventDefault();reopenPrevious()}},{passive:false});
+ el.addEventListener('touchstart',e=>{touchY=e.touches[0].clientY;touchUsed=false},{passive:true});
+ el.addEventListener('touchmove',e=>{if(!touchUsed&&touchY!==null&&e.touches[0].clientY-touchY>28&&el.scrollTop<=2&&history.lastElementChild){e.preventDefault();touchUsed=reopenPrevious()}},{passive:false});
+ el.addEventListener('touchend',()=>{touchY=null},{passive:true});
  el.scrollTop=0;history.scrollTop=history.scrollHeight;update();
 }
 function renderCalendar(){const monthStart=state.monthCursor+'-01';const sel=state.selectedDate;const monthLabel=niceDate(monthStart,{month:'long',year:'numeric'});let cells=[];if(state.calendarMode==='month'){const first=dateObj(monthStart),offset=(first.getDay()+6)%7,start=shiftDays(monthStart,-offset);const last=dateObj(state.monthCursor+'-01');last.setMonth(last.getMonth()+1);last.setDate(0);const daysInMonth=last.getDate(),weekCount=Math.ceil((offset+daysInMonth)/7);for(let i=0;i<weekCount*7;i++)cells.push(shiftDays(start,i))}else{const d=dateObj(sel),start=shiftDays(sel,-((d.getDay()+6)%7));for(let i=0;i<7;i++)cells.push(shiftDays(start,i))}
