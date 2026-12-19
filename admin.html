@@ -91,6 +91,26 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
 #adminArea .panel .top>button{max-width:100%}
 }
 </style>
+<style id="orbit-governance-responsive-tables">
+@media(max-width:850px){
+#adminArea .tablewrap{overflow:visible!important;min-width:0!important}
+#adminArea .tablewrap table{display:block!important;width:100%!important;min-width:0!important;table-layout:auto!important}
+#adminArea .tablewrap thead{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap}
+#adminArea .tablewrap tbody{display:block!important;width:100%!important}
+#adminArea .tablewrap tbody tr{display:block!important;width:100%!important;padding:10px 0;border-bottom:1px solid rgba(128,128,128,.35)}
+#adminArea .tablewrap tbody td{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;padding:5px 0!important;border:0!important;word-break:normal!important;overflow-wrap:break-word!important;white-space:normal!important}
+#adminArea .tablewrap tbody td::before{content:attr(data-label);display:block;margin-bottom:4px;font-size:11px;font-weight:700;opacity:.75;word-break:normal;overflow-wrap:normal}
+#adminArea .tablewrap tbody td[colspan]{display:block!important}
+#adminArea .tablewrap tbody td[colspan]::before{display:none}
+#adminArea .tablewrap tbody td :is(input,select,button,.btn){min-width:0!important;max-width:100%!important;word-break:normal!important;overflow-wrap:normal!important}
+#adminArea .tablewrap tbody td input:not([type=checkbox]):not([type=radio]),#adminArea .tablewrap tbody td select{width:100%!important;font-size:16px;padding:8px!important}
+#adminArea .tablewrap tbody td .actions{min-width:0!important;grid-template-columns:minmax(0,1fr)!important;margin:0}
+#adminArea .tablewrap tbody td button{margin:3px 5px 3px 0}
+#adminArea .tablewrap tbody td:has(>button+button),#adminArea .tablewrap tbody td:has(>select~button){grid-template-columns:minmax(0,1fr)}
+#adminArea .tablewrap tbody td:has(>button+button)::before,#adminArea .tablewrap tbody td:has(>select~button)::before{grid-column:1/-1}
+#adminArea .tablewrap tbody td:has(>input[type=checkbox]){justify-items:start}
+}
+</style>
 </head><body><a class="r47-skip" href="#r47-main">Skip to main content</a>
 <div class="shell" role="main" id="r47-main" tabindex="-1">
  <header class="top"><div class="brand"><b>✦</b> orbit <span class="muted small">/ GOVERNANCE</span></div><a class="btn" href="./">← Back to workspace</a></header>
@@ -306,4 +326,5 @@ const orgSkins=Object.freeze({classic:['Customers','Projects','Activities'],recr
  boot().catch(err=>access('Cannot start administration: '+err.message));
 })();
 </script>
-<script src="./orbit-access-r47.js"></script><script>(()=>{const nav=document.getElementById('settingsNav');const tabs=[['organisation','Organisation'],['commercial','Commercial'],['editions','Edition Studio'],['team','Team'],['access','Access & personas'],['recovery','Data recovery'],['recording','Recording & Storage'],['health','System health'],['deployment','Release & Deployment'],['integration','Integration & Reconciliation']];function select(k){document.querySelectorAll('[data-settings]').forEach(e=>e.hidden=!e.dataset.settings.split(' ').includes(k));document.querySelectorAll('[data-settings-part]').forEach(e=>e.hidden=e.dataset.settingsPart!==k);nav.querySelectorAll('button').forEach(b=>b.setAttribute('aria-current',b.dataset.key===k?'page':'false'))}for(const [k,label] of tabs){const b=document.createElement('button');b.type='button';b.dataset.key=k;b.textContent=label;b.onclick=()=>select(k);nav.append(b)}select('organisation');document.getElementById('orgForm').addEventListener('invalid',e=>{const part=e.target.closest('[data-settings-part]');if(part)select(part.dataset.settingsPart)},true)})();</script></body></html>
+<script src="./orbit-access-r47.js"></script><script>(()=>{const nav=document.getElementById('settingsNav');const tabs=[['organisation','Organisation'],['commercial','Commercial'],['editions','Edition Studio'],['team','Team'],['access','Access & personas'],['recovery','Data recovery'],['recording','Recording & Storage'],['health','System health'],['deployment','Release & Deployment'],['integration','Integration & Reconciliation']];function select(k){document.querySelectorAll('[data-settings]').forEach(e=>e.hidden=!e.dataset.settings.split(' ').includes(k));document.querySelectorAll('[data-settings-part]').forEach(e=>e.hidden=e.dataset.settingsPart!==k);nav.querySelectorAll('button').forEach(b=>b.setAttribute('aria-current',b.dataset.key===k?'page':'false'))}for(const [k,label] of tabs){const b=document.createElement('button');b.type='button';b.dataset.key=k;b.textContent=label;b.onclick=()=>select(k);nav.append(b)}select('organisation');document.getElementById('orgForm').addEventListener('invalid',e=>{const part=e.target.closest('[data-settings-part]');if(part)select(part.dataset.settingsPart)},true)})();</script><script id="orbit-governance-table-labels">(()=>{for(const table of document.querySelectorAll('#adminArea .tablewrap table')){const labels=Array.from(table.querySelectorAll('thead th'),th=>th.textContent.trim());for(const body of table.tBodies){const label=()=>{for(const row of body.rows)for(const cell of row.cells){const value=labels[cell.cellIndex]||'';if(cell.dataset.label!==value)cell.dataset.label=value}};label();new MutationObserver(label).observe(body,{childList:true,subtree:true})}}})();</script>
+</body></html>
