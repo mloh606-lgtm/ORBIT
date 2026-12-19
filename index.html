@@ -247,6 +247,23 @@ html:has(#modalRoot .overlay),body:has(#modalRoot .overlay){overflow:hidden!impo
 .orbit-day-shell .pulse-stat:hover{transform:none}
 }
 </style>
+<style id="orbit-command-fixed-zones">
+@media(min-width:1001px) and (pointer:fine){
+body:has(#main > .orbit-day-shell){overflow:hidden}
+.app:has(#main > .orbit-day-shell){height:100dvh;min-height:0;overflow:hidden}
+.app:has(#main > .orbit-day-shell)>.workspace{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+.workspace:has(#main > .orbit-day-shell)>.topbar{flex:0 0 auto}
+#main:has(> .orbit-day-shell){display:flex;flex-direction:column;flex:1 1 0;min-height:0;width:100%;overflow:hidden;margin:0 auto;padding-bottom:12px;padding-top:12px}
+.orbit-day-shell{display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow:hidden}
+.orbit-day-shell>.pulse-hero,.orbit-day-shell>.pulse-stats,.orbit-day-shell>.orbit-day-quick{flex:0 0 auto}
+.orbit-day-shell>.pulse-layout{flex:1 1 0;min-height:0;align-items:stretch;overflow:hidden}
+.orbit-day-shell>.pulse-layout>.pulse-panel{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.orbit-day-shell>.pulse-layout>.pulse-panel>*{flex-shrink:0}
+.orbit-day-shell #pulseTaskStack{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;align-content:start;scrollbar-width:thin;padding-right:4px}
+.orbit-day-shell>.pulse-layout>.pulse-side{min-height:0;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:thin}
+.orbit-day-shell>.pulse-owner-note{flex:0 0 auto;margin-top:5px!important;font-size:10px;line-height:1.3}
+}
+</style>
 </head>
 <body><a class="r47-skip" href="#main">Skip to main content</a>
 <div id="cloudAuthRoot" class="orbit-auth-root" aria-live="polite"><div class="orbit-auth-card"><h1>Connecting Orbit…</h1></div></div>
