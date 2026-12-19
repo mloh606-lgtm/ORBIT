@@ -374,12 +374,18 @@ html{scrollbar-gutter:stable}
 .topbar[data-orbit-view="pulse"] .orbit-cloud-email{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
 }
 </style>
+<style id="orbit-cloud-top-status">
+.topbar .orbit-title-line{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.topbar #orbitCloudTopStatus{display:inline-flex;align-items:center;gap:5px;font-size:10px;line-height:1.2;white-space:nowrap;color:inherit}
+.topbar #orbitCloudTopStatus:empty{display:none}
+.topbar #orbitCloudTools .orbit-account-info:empty{display:none}
+</style>
 </head>
 <body><a class="r47-skip" href="#main">Skip to main content</a>
 <div id="cloudAuthRoot" class="orbit-auth-root" aria-live="polite"><div class="orbit-auth-card"><h1>Connecting Orbit…</h1></div></div>
 <div class="app">
 <aside class="sidebar"><div class="brand"><div class="brand-mark">✦</div><div>orbit<small>TEAM WORKSPACE</small></div></div><div><nav aria-label="Workspace navigation" class="nav-items" id="sidebarNav"></nav></div><div class="sidebar-footer"><div><span class="save-dot"></span><strong>Shared team workspace</strong></div>Changes are synchronised with Supabase. Keep regular JSON backups.</div></aside>
-<div class="workspace"><header class="topbar"><div><div class="eyebrow" data-product-release="ORBIT">ORBIT · Horizon R6.7</div><div data-organisation-identity hidden style="font-size:12px;overflow-wrap:anywhere"></div><h1 class="page-title" id="pageTitle">Calendar</h1><div id="orbitHeaderGreeting" class="orbit-header-greeting"></div></div><div class="top-controls"><div class="orbit-header-quick" role="group" aria-label="Workspace shortcuts"><a class="btn mini" href="./horizon.html" title="Open project dashboards and reports">◉ Overview</a><a class="btn mini" href="./weekly-agenda.html" title="Shared weekly management agenda">▦ Weekly Agenda</a><a class="btn mini" href="./orbit-intray.html" title="Review incoming Uncategorised work from FOREWARD">▣ In-tray</a></div><div class="orbit-header-scope" role="group" aria-label="Activity scope and creation"><label class="label-small" for="activeMember">View activities of</label><div class="user-control"><span class="dot" id="activeDot"></span><select aria-label="View activities of team member" id="activeMember"></select></div><button class="btn primary" data-action="add-activity">＋ <span>New activity</span></button></div><div id="orbitCloudTools" role="group" aria-label="Account"></div></div></header><main class="content" id="main" tabindex="-1"></main></div>
+<div class="workspace"><header class="topbar"><div><div class="orbit-title-line"><div class="eyebrow" data-product-release="ORBIT">ORBIT · Horizon R6.7</div><span id="orbitCloudTopStatus" role="status" aria-live="polite"></span></div><div data-organisation-identity hidden style="font-size:12px;overflow-wrap:anywhere"></div><h1 class="page-title" id="pageTitle">Calendar</h1><div id="orbitHeaderGreeting" class="orbit-header-greeting"></div></div><div class="top-controls"><div class="orbit-header-quick" role="group" aria-label="Workspace shortcuts"><a class="btn mini" href="./horizon.html" title="Open project dashboards and reports">◉ Overview</a><a class="btn mini" href="./weekly-agenda.html" title="Shared weekly management agenda">▦ Weekly Agenda</a><a class="btn mini" href="./orbit-intray.html" title="Review incoming Uncategorised work from FOREWARD">▣ In-tray</a></div><div class="orbit-header-scope" role="group" aria-label="Activity scope and creation"><label class="label-small" for="activeMember">View activities of</label><div class="user-control"><span class="dot" id="activeDot"></span><select aria-label="View activities of team member" id="activeMember"></select></div><button class="btn primary" data-action="add-activity">＋ <span>New activity</span></button></div><div id="orbitCloudTools" role="group" aria-label="Account"></div></div></header><main class="content" id="main" tabindex="-1"></main></div>
 </div>
 <nav class="mobile-nav" id="mobileNav" aria-label="Primary navigation"></nav><div id="orbitMoreBackdrop" hidden></div><nav id="orbitMorePanel" aria-label="More navigation" hidden></nav><div id="modalRoot"></div><div id="drawerRoot"></div><div id="toastRoot" aria-live="polite"></div>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -899,9 +905,10 @@ function cloudEmpty(){
 function cloudBadge(){
   const el=document.getElementById('orbitCloudTools');
   if(!el)return;
-  if(!cloudReady){if(el.hasChildNodes())el.innerHTML='';orbitChromeMarkup.delete(el);return}
+  if(!cloudReady){if(el.hasChildNodes())el.innerHTML='';orbitChromeMarkup.delete(el);orbitSetChromeMarkup('orbitCloudTopStatus','');return}
   const e=html(cloudEmail);
-  orbitSetChromeMarkup('orbitCloudTools','<div class="orbit-account-info"><div class="orbit-cloud-status"><span class="dot" style="--dot:'+(cloudStatus.includes('saved')?'#26A99B':'#E8954F')+'"></span><span>'+html(cloudStatus)+'</span></div><span class="orbit-cloud-email" title="'+e+'">'+e+'</span></div><div class="orbit-account-actions">'+(cloudIsAdmin?'<a class="btn mini" href="./admin.html">⚙ Settings</a>':'')+'<button type="button" class="btn mini" id="orbitSignOut">Sign out</button></div>');
+  orbitSetChromeMarkup('orbitCloudTopStatus','<span class="dot" style="--dot:'+(cloudStatus.includes('saved')?'#26A99B':'#E8954F')+'"></span><span>'+html(cloudStatus)+'</span>');
+  orbitSetChromeMarkup('orbitCloudTools','<div class="orbit-account-info"><span class="orbit-cloud-email" title="'+e+'">'+e+'</span></div><div class="orbit-account-actions">'+(cloudIsAdmin?'<a class="btn mini" href="./admin.html">⚙ Settings</a>':'')+'<button type="button" class="btn mini" id="orbitSignOut">Sign out</button></div>');
   const memberPick=document.getElementById('activeMember');
   if(memberPick){memberPick.disabled=false;memberPick.title='View team activities without changing your signed-in identity';}
 }
