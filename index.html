@@ -327,6 +327,8 @@ html{scrollbar-gutter:stable}
 @media(max-width:900px){:root[data-product="orbit"] .orbit-day-controls .orbit-control-field :is(select,input,.btn){min-height:44px;height:44px}}
 </style>
 <style id="orbit-calendar-week-navigation">
+.orbit-week-scroll .orbit-week-toggle{position:sticky;top:0;z-index:5;background:var(--surface,#fff)}.orbit-week-scroll .orbit-week-toggle[aria-expanded="true"]{background:var(--surface,#fff)}
+
 .orbit-week-scroll{max-height:55vh;overflow:auto;overscroll-behavior-y:contain;overflow-anchor:none}.orbit-week-block{margin:0;border-top:1px solid var(--border)}.orbit-week-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;border:0;background:var(--soft);color:var(--ink);font-weight:700;padding:8px 12px;min-height:44px;font-size:12px}.orbit-week-toggle:after{content:'⌄';font-size:16px}.orbit-week-toggle[aria-expanded="true"]{background:transparent}.orbit-week-toggle[aria-expanded="true"]:after{content:'⌃'}.orbit-week-grid-wrap{overflow-x:auto;max-width:100%}@media(max-width:600px){.orbit-week-toggle{font-size:13px}}
 .orbit-week-history{max-height:144px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border-bottom:1px solid var(--border)}.orbit-week-history:empty{display:none}.orbit-week-history .orbit-week-toggle{min-height:36px;padding:6px 12px}@media(max-width:600px){.orbit-week-history{max-height:132px}.orbit-week-history .orbit-week-toggle{min-height:44px}.orbit-week-scroll{max-height:48vh}}
 </style>
@@ -650,7 +652,7 @@ function orbitWeekInit(){
  const EDGE=2, STACK_SNAP=4, PREFETCH=180, REVERSE_INTERVAL=350, TOUCH_THRESHOLD=28;
  function update(){
   pending=false;if(!el.isConnected)return;
-  for(const b of blocks()){if(b.getBoundingClientRect().bottom<=el.getBoundingClientRect().top+STACK_SNAP){const h=b.getBoundingClientRect().height;b.querySelector('.orbit-week-grid-wrap')?.remove();b.querySelector('.orbit-week-toggle').setAttribute('aria-expanded','false');history.append(b);el.scrollTop=Math.max(0,el.scrollTop-h);history.scrollTop=history.scrollHeight}}
+  for(const b of blocks()){if(b.getBoundingClientRect().bottom<=el.getBoundingClientRect().top+b.querySelector('.orbit-week-toggle').offsetHeight+STACK_SNAP){const h=b.getBoundingClientRect().height;b.querySelector('.orbit-week-grid-wrap')?.remove();b.querySelector('.orbit-week-toggle').setAttribute('aria-expanded','false');history.append(b);el.scrollTop=Math.max(0,el.scrollTop-h);history.scrollTop=history.scrollHeight}}
   const last=blocks().at(-1);if(last&&last.getBoundingClientRect().bottom<el.getBoundingClientRect().bottom+PREFETCH)el.insertAdjacentHTML('beforeend',markup(shiftDays(last.dataset.weekStart,7),true));
   const active=blocks().find(b=>b.getBoundingClientRect().bottom>el.getBoundingClientRect().top+EDGE);
   const heading=el.closest('.panel').querySelector('.panel-title');if(active&&heading)heading.textContent=active.querySelector('.orbit-week-toggle').textContent.trim();
