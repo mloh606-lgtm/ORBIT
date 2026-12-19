@@ -257,9 +257,8 @@ body:has(#main > .orbit-day-shell){overflow:hidden}
 .orbit-day-shell{display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow:hidden}
 .orbit-day-shell>.pulse-hero,.orbit-day-shell>.pulse-stats,.orbit-day-shell>.orbit-day-quick{flex:0 0 auto}
 .orbit-day-shell>.pulse-layout{flex:1 1 0;min-height:0;align-items:stretch;overflow:hidden}
-.orbit-day-shell>.pulse-layout>.pulse-panel{display:flex;flex-direction:column;min-height:0;overflow:hidden}
-.orbit-day-shell>.pulse-layout>.pulse-panel>*{flex-shrink:0}
-.orbit-day-shell #pulseTaskStack{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;align-content:start;scrollbar-width:thin;padding-right:4px}
+.orbit-day-shell>.pulse-layout>.pulse-panel{display:block;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:thin}
+.orbit-day-shell #pulseTaskStack{min-height:0;overflow:visible;align-content:start}
 .orbit-day-shell>.pulse-layout>.pulse-side{min-height:0;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:thin}
 .orbit-day-shell>.pulse-owner-note{flex:0 0 auto;margin-top:5px!important;font-size:10px;line-height:1.3}
 }
