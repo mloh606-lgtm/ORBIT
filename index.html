@@ -647,11 +647,10 @@ function orbitWeekInit(){
  const blocks=()=>Array.from(el.querySelectorAll('.orbit-week-block'));
  const offset=b=>b.getBoundingClientRect().top-el.getBoundingClientRect().top+el.scrollTop;
  let pending=false;
- const EDGE=2, PREFETCH=180, REVERSE_INTERVAL=350, TOUCH_THRESHOLD=28;
+ const EDGE=2, STACK_SNAP=4, PREFETCH=180, REVERSE_INTERVAL=350, TOUCH_THRESHOLD=28;
  function update(){
   pending=false;if(!el.isConnected)return;
-  const top=el.getBoundingClientRect().top;
-  for(const b of blocks()){if(b.getBoundingClientRect().bottom<top-EDGE){const h=b.getBoundingClientRect().height;b.querySelector('.orbit-week-grid-wrap')?.remove();b.querySelector('.orbit-week-toggle').setAttribute('aria-expanded','false');history.append(b);el.scrollTop=Math.max(0,el.scrollTop-h);history.scrollTop=history.scrollHeight}}
+  for(const b of blocks()){if(b.getBoundingClientRect().bottom<=el.getBoundingClientRect().top+STACK_SNAP){const h=b.getBoundingClientRect().height;b.querySelector('.orbit-week-grid-wrap')?.remove();b.querySelector('.orbit-week-toggle').setAttribute('aria-expanded','false');history.append(b);el.scrollTop=Math.max(0,el.scrollTop-h);history.scrollTop=history.scrollHeight}}
   const last=blocks().at(-1);if(last&&last.getBoundingClientRect().bottom<el.getBoundingClientRect().bottom+PREFETCH)el.insertAdjacentHTML('beforeend',markup(shiftDays(last.dataset.weekStart,7),true));
   const active=blocks().find(b=>b.getBoundingClientRect().bottom>el.getBoundingClientRect().top+EDGE);
   const heading=el.closest('.panel').querySelector('.panel-title');if(active&&heading)heading.textContent=active.querySelector('.orbit-week-toggle').textContent.trim();
