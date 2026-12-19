@@ -362,6 +362,18 @@ html{scrollbar-gutter:stable}
 .orbit-day-shell .pulse-meta-bar{gap:5px}
 }
 </style>
+<style id="orbit-account-status-alignment">
+.topbar #orbitCloudTools{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.topbar .orbit-account-info{display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:2px;min-width:0}
+.topbar .orbit-cloud-status{display:flex;align-items:center;justify-content:flex-end;gap:5px;font-size:10px;line-height:1.2}
+.topbar .orbit-account-actions{display:flex;align-items:center;gap:6px}
+@media(max-width:700px){
+.topbar[data-orbit-view="pulse"] #orbitCloudTools{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px 6px}
+.topbar[data-orbit-view="pulse"] .orbit-account-actions{order:0}
+.topbar[data-orbit-view="pulse"] .orbit-account-info{order:1;flex:0 0 100%;align-items:flex-end}
+.topbar[data-orbit-view="pulse"] .orbit-cloud-email{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
+}
+</style>
 </head>
 <body><a class="r47-skip" href="#main">Skip to main content</a>
 <div id="cloudAuthRoot" class="orbit-auth-root" aria-live="polite"><div class="orbit-auth-card"><h1>Connecting Orbit…</h1></div></div>
