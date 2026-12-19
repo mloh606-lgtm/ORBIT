@@ -327,6 +327,8 @@ html{scrollbar-gutter:stable}
 @media(max-width:900px){:root[data-product="orbit"] .orbit-day-controls .orbit-control-field :is(select,input,.btn){min-height:44px;height:44px}}
 </style>
 <style id="orbit-calendar-week-navigation">
+.orbit-week-scroll{scroll-behavior:auto}.orbit-week-scroll .orbit-week-block,.orbit-week-scroll .orbit-week-toggle,.orbit-week-scroll .weekday{transition:none}
+
 .orbit-week-scroll .orbit-week-toggle{touch-action:none;overscroll-behavior:contain}
 
 /* Week mode: a single visible date header; history remains internal. */
@@ -654,9 +656,13 @@ function orbitWeekInit(){
  const blocks=()=>Array.from(el.querySelectorAll('.orbit-week-block'));
  let pending=false, snapLocked=false, lastWheel=0, forwardArmed=true;
  const EDGE=2, STACK_SNAP=4, PREFETCH=180, REVERSE_INTERVAL=350, TOUCH_THRESHOLD=28;
+ function settleWeek(){
+  const first=blocks()[0];if(!first||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  first.animate([{opacity:0.88},{opacity:1}],{duration:110,easing:'ease-out'});
+ }
  function update(){
   pending=false;if(!el.isConnected)return;
-  if(forwardArmed&&!snapLocked)for(const b of blocks()){if(b.getBoundingClientRect().bottom<=el.getBoundingClientRect().top+b.querySelector('.orbit-week-toggle').offsetHeight+STACK_SNAP){const h=b.getBoundingClientRect().height;b.querySelector('.orbit-week-grid-wrap')?.remove();b.querySelector('.orbit-week-toggle').setAttribute('aria-expanded','false');history.append(b);el.scrollTop=Math.max(0,el.scrollTop-h);history.scrollTop=history.scrollHeight;el.scrollTop=0;snapLocked=true;forwardArmed=false;break}}
+  if(forwardArmed&&!snapLocked)for(const b of blocks()){if(b.getBoundingClientRect().bottom<=el.getBoundingClientRect().top+b.querySelector('.orbit-week-toggle').offsetHeight+STACK_SNAP){const h=b.getBoundingClientRect().height;b.querySelector('.orbit-week-grid-wrap')?.remove();b.querySelector('.orbit-week-toggle').setAttribute('aria-expanded','false');history.append(b);el.scrollTop=Math.max(0,el.scrollTop-h);history.scrollTop=history.scrollHeight;el.scrollTop=0;snapLocked=true;forwardArmed=false;settleWeek();break}}
   const last=blocks().at(-1);if(last&&last.getBoundingClientRect().bottom<el.getBoundingClientRect().bottom+PREFETCH)el.insertAdjacentHTML('beforeend',markup(shiftDays(last.dataset.weekStart,7),true));
   const active=blocks().find(b=>b.getBoundingClientRect().bottom>el.getBoundingClientRect().top+EDGE);
   const heading=el.closest('.panel').querySelector('.panel-title');if(active&&heading)heading.textContent=active.querySelector('.orbit-week-toggle').textContent.trim();
@@ -671,7 +677,7 @@ function orbitWeekInit(){
   const previous=history.lastElementChild,firstExisting=blocks()[0];if(!previous&&!firstExisting)return false;const start=previous?previous.dataset.weekStart:shiftDays(firstExisting.dataset.weekStart,-7);
   previous?.remove();el.insertAdjacentHTML('afterbegin',markup(start,true));
   const first=blocks()[0];el.scrollTop=fromHeader?0:Math.max(0,first.offsetHeight-Math.min(100,el.clientHeight/3));
-  history.scrollTop=history.scrollHeight;update();return true;
+  history.scrollTop=history.scrollHeight;update();settleWeek();return true;
  }
  el.addEventListener('wheel',e=>{const now=Date.now(),fresh=now-lastWheel>250;lastWheel=now;if(snapLocked&&!fresh){e.preventDefault();return}if(fresh)snapLocked=false;if(e.deltaY>0)forwardArmed=true;if(e.deltaY<0&&el.scrollTop<=EDGE){e.preventDefault();reopenPrevious()}},{passive:false});
  el.addEventListener('touchstart',e=>{touchY=e.touches[0].clientY;headerPull=!!e.target.closest('.orbit-week-toggle');touchUsed=false;snapLocked=false;forwardArmed=true},{passive:true});
