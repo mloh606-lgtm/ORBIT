@@ -327,6 +327,8 @@ html{scrollbar-gutter:stable}
 @media(max-width:900px){:root[data-product="orbit"] .orbit-day-controls .orbit-control-field :is(select,input,.btn){min-height:44px;height:44px}}
 </style>
 <style id="orbit-calendar-week-navigation">
+.orbit-week-scroll .orbit-week-toggle{touch-action:none;overscroll-behavior:contain}
+
 /* Week mode: a single visible date header; history remains internal. */
 .orbit-week-scroll .orbit-week-toggle::after{display:none}.orbit-week-scroll .orbit-week-toggle{cursor:default}.orbit-week-history{display:none!important}
 
@@ -662,19 +664,19 @@ function orbitWeekInit(){
  history.addEventListener('click',e=>{const btn=e.target.closest('.orbit-week-toggle');if(!btn)return;e.stopPropagation();const start=btn.dataset.date;const dates=[...history.querySelectorAll('.orbit-week-block'),...blocks()].map(b=>b.dataset.weekStart).filter(d=>d>=start).sort();for(const b of Array.from(history.children))if(b.dataset.weekStart>=start)b.remove();el.innerHTML=[...new Set(dates)].map(d=>markup(d,true)).join('');el.scrollTop=0;update()},{capture:true});
  el.addEventListener('click',e=>{if(e.target.closest('.orbit-week-toggle'))e.stopPropagation()},{capture:true});
  el.addEventListener('scroll',()=>{if(snapLocked){if(el.scrollTop!==0)el.scrollTop=0;return}if(!pending){pending=true;requestAnimationFrame(update)}},{passive:true});
- let reverseAt=0,touchY=null,touchUsed=false;
- function reopenPrevious(){
-  if(el.scrollTop>EDGE||Date.now()-reverseAt<REVERSE_INTERVAL)return false;
+ let reverseAt=0,touchY=null,touchUsed=false,headerPull=false;
+ function reopenPrevious(fromHeader=false){
+  if((!fromHeader&&el.scrollTop>EDGE)||Date.now()-reverseAt<REVERSE_INTERVAL)return false;
   reverseAt=Date.now();
   const previous=history.lastElementChild,firstExisting=blocks()[0];if(!previous&&!firstExisting)return false;const start=previous?previous.dataset.weekStart:shiftDays(firstExisting.dataset.weekStart,-7);
   previous?.remove();el.insertAdjacentHTML('afterbegin',markup(start,true));
-  const first=blocks()[0];el.scrollTop=Math.max(0,first.offsetHeight-Math.min(100,el.clientHeight/3));
+  const first=blocks()[0];el.scrollTop=fromHeader?0:Math.max(0,first.offsetHeight-Math.min(100,el.clientHeight/3));
   history.scrollTop=history.scrollHeight;update();return true;
  }
  el.addEventListener('wheel',e=>{const now=Date.now(),fresh=now-lastWheel>250;lastWheel=now;if(snapLocked&&!fresh){e.preventDefault();return}if(fresh)snapLocked=false;if(e.deltaY>0)forwardArmed=true;if(e.deltaY<0&&el.scrollTop<=EDGE){e.preventDefault();reopenPrevious()}},{passive:false});
- el.addEventListener('touchstart',e=>{touchY=e.touches[0].clientY;touchUsed=false;snapLocked=false;forwardArmed=true},{passive:true});
- el.addEventListener('touchmove',e=>{if(snapLocked){e.preventDefault();return}if(!touchUsed&&touchY!==null&&e.touches[0].clientY-touchY>TOUCH_THRESHOLD&&el.scrollTop<=EDGE){e.preventDefault();touchUsed=reopenPrevious()}},{passive:false});
- el.addEventListener('touchend',()=>{touchY=null},{passive:true});
+ el.addEventListener('touchstart',e=>{touchY=e.touches[0].clientY;headerPull=!!e.target.closest('.orbit-week-toggle');touchUsed=false;snapLocked=false;forwardArmed=true},{passive:true});
+ el.addEventListener('touchmove',e=>{if(headerPull&&touchY!==null&&e.touches[0].clientY>touchY){if(e.cancelable)e.preventDefault();if(!touchUsed&&e.touches[0].clientY-touchY>TOUCH_THRESHOLD){touchUsed=reopenPrevious(true);if(touchUsed){snapLocked=true;forwardArmed=false}}return}if(snapLocked){e.preventDefault();return}if(!touchUsed&&touchY!==null&&e.touches[0].clientY-touchY>TOUCH_THRESHOLD&&el.scrollTop<=EDGE){e.preventDefault();touchUsed=reopenPrevious()}},{passive:false});
+ el.addEventListener('touchend',()=>{touchY=null;headerPull=false},{passive:true});
  el.scrollTop=0;history.scrollTop=history.scrollHeight;update();
 }
 function renderCalendar(){const monthStart=state.monthCursor+'-01';const sel=state.selectedDate;const monthLabel=niceDate(monthStart,{month:'long',year:'numeric'});let cells=[];if(state.calendarMode==='month'){const first=dateObj(monthStart),offset=(first.getDay()+6)%7,start=shiftDays(monthStart,-offset);const last=dateObj(state.monthCursor+'-01');last.setMonth(last.getMonth()+1);last.setDate(0);const daysInMonth=last.getDate(),weekCount=Math.ceil((offset+daysInMonth)/7);for(let i=0;i<weekCount*7;i++)cells.push(shiftDays(start,i))}else{const d=dateObj(sel),start=shiftDays(sel,-((d.getDay()+6)%7));for(let i=0;i<7;i++)cells.push(shiftDays(start,i))}
