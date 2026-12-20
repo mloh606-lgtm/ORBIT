@@ -1,17 +1,17 @@
 {
   "release": "Control Tower R5.9E.2",
-  "orbit_release": "ORBIT R7.5 Engineering Candidate",
-  "source_commit": "e6b5531f41041cbf10f3ea1e528878c3a0bdc5b0",
-  "baseline_source_commit": "b0a538b0a5293b4935addca132ea91d66bbaf710",
-  "verification": "18 Dec 2026: runtime fingerprints reconciled using R7.0 verified baseline and cumulative Git comparison; shared utility loading order inspected. Full regression gate, authenticated UAT and performance benchmarks pending.",
+  "orbit_release": "ORBIT Activity Updates & Timeline",
+  "source_commit": "1c2e35abfa6dc8eef20c50e8ca17c0722c7b5983",
+  "baseline_source_commit": "e6b5531f41041cbf10f3ea1e528878c3a0bdc5b0",
+  "verification": "20 Dec 2026: 16 rollback-only database checks, 13 local regression suites and runtime fingerprints passed; authenticated browser acceptance pending.",
   "git_blob_sha1": {
     "_headers": "369b092cb77ef2b31d3baa5f8c2c9a62df5355d0",
-    "index.html": "3821c839de257da10c3ba49519eeb5257ebb4cba",
-    "foreward.html": "2754a5ab189c3f7c34aeee353b715dfbf1dca253",
-    "admin.html": "f4dd12696efc26ecc16fb18b7890b289bd39cee3",
-    "horizon.html": "e33f6bef14698c0081290b2dbd36180d44ad9bd2",
-    "orbit-intray.html": "7a9caca13e247d8c26355579d98e5fcca4bfdbc9",
-    "weekly-agenda.html": "03da8a37402899eb64451bfa378b1f459b0140f1",
+    "index.html": "4688dcabdd4753df2143b015f2679a4499e2abeb",
+    "foreward.html": "fe59d9e4b86f84f1c66de72cf7563b4e84380efd",
+    "admin.html": "1f4bf758566422543a6a9d33dbb8bb45550dc56e",
+    "horizon.html": "ae8f648002ee16ca958a0ad4a38227548f9d7f60",
+    "orbit-intray.html": "6cb49ca6c3330c0c408324b15d1878b01f6c9f61",
+    "weekly-agenda.html": "adee7fd5326923890e738241debc3fad9748bede",
     "system-health.html": "8e8bdf65480befa24182b2d8eb7656d365f886c5",
     "personas.html": "636a5c6242d2e418ced506f22e72722fdfa62fbc",
     "reset-password.html": "185c19282de94e5aed91eb43e9030e88935f04d0",
@@ -33,6 +33,7 @@
     "orbit-cookie-bite-2-r65.webp": "168ed1c6ed6c26c2b86f7f580cc0bf864cb3e118",
     "orbit-cookie-bite-3-r65.webp": "4ffe3a0923ba63d630927ab2bb5b4264f5d0bea6",
     "orbit-jar-r66.webp": "c6ed23ff2ef5ee845756395c14a469f4c2abd60d",
-    "orbit-utils-r71.js": "0cdd50b73eb35e2c94ee20b62c1dd714b09bd3ac"
+    "orbit-utils-r71.js": "0cdd50b73eb35e2c94ee20b62c1dd714b09bd3ac",
+    "favicon.ico": "b893e0f13e75933daf2f8a27626c59ead24291bf"
   }
 }

@@ -17,5 +17,5 @@ run("choreoPlan('f','2026-12-20')");assert.equal(credit('f'),'');run("choreoPlan
 run("choreoPlan('f','2026-12-18',0)");assert(credit('f').includes('Order'));data.activeUserId='m2';run("pulseSetRank('f',1)");assert.equal(run("choreoPlanner(data.activities.find(x=>x.id==='f'),'m2')"),'m1');run("choreoRestore('f','m2')");assert.equal(credit('f'),'');assert.equal(F.date,'2026-12-22');count+=4;
 G.planDate={m2:'2026-12-19'};assert(credit('g').includes('name not recorded'));G.planHistory=[{person:'m2',date:'2026-12-19',by:'m2'}];assert(credit('g').includes('Choreographed by Stephanie'));G.planDate={};assert.equal(credit('g'),'');count+=3;
 C.planOrder={['m2|'+TODAY]:0};C.planHistory=[];assert.equal(credit('c'),'');count++;
-assert(js.includes("choreoCreditMarkup(a,'all',TODAY,creditCache)")&&js.includes("choreoCreditMarkup(a,person,date,creditCache)")&&js.includes("a?choreoCreditMarkup(a):''"));count++;
+assert(js.includes("choreoCreditMarkup(a,'all',TODAY,creditCache)")&&js.includes("choreoCreditMarkup(a,person,date,creditCache,true)")&&js.includes("a?choreoCreditMarkup(a):''"));count++;
 console.log('PASS '+count+' choreography attribution tests: natural ordering, named changes, incidental shifts, original position/date restored, legacy records and unchanged original dates');

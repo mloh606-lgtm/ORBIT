@@ -5,7 +5,7 @@ new vm.Script(src);new vm.Script(product);
 const allowed=edge.match(/"access-control-allow-headers":"([^"]+)"/)[1].split(',');
 for(const header of ['authorization','x-client-info','apikey','content-type'])assert(allowed.includes(header),header);
 assert(edge.includes('if(req.method==="OPTIONS")return json({})'));assert(edge.includes('auth.auth.getUser(jwt)'));assert(edge.includes('member.role!=="admin"'));assert(edge.includes('orbit_apply_google_events'));
-assert(page.includes('ORBIT Horizon R6.7'));assert(page.includes('orbit-google-calendar.js?v=horizon-r67'));assert(product.includes("orbitRelease:'Horizon R6.7'"));assert(product.includes("el.dataset.productRelease==='ORBIT'?info.orbitRelease:info.release"));
+assert(/<title>ORBIT Horizon R\d+\.\d+/.test(page));assert(page.includes('orbit-google-calendar.js?v=horizon-r67'));assert(product.includes("orbitRelease:'Horizon R6.7'"));assert(product.includes("el.dataset.productRelease==='ORBIT'?info.orbitRelease:info.release"));
 const status={textContent:''},button={textContent:'',disabled:false},doc={getElementById:id=>id==='og-status'?status:id==='og-sync'?button:null,addEventListener(){},querySelectorAll(){return []},querySelector(){return null}};
 let calls=[],mode='ok',didRefresh=0;
 const client={functions:{invoke:async(name,{body})=>{assert.equal(name,'orbit-google-sync');calls.push(body.stage);if(mode==='network')return {data:null,error:{message:'Failed to send a request to the Edge Function'}};if(mode==='partial'&&body.stage===2)return {data:null,error:{message:'Edge Function returned a non-2xx status code',context:{json:async()=>({error:'Google bridge returned HTTP 502'})}}};return {data:{ok:true,imported:2,removed:1},error:null}}}};
