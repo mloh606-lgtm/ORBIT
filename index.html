@@ -558,10 +558,21 @@ html{scrollbar-gutter:stable}
 
 <style id="orbit-activity-timeline-style">
 .orbit-activity-timeline{margin:12px 0;min-width:0;overflow-wrap:anywhere}
-.orbit-activity-timeline label{display:block;margin:8px 0 3px}
-.orbit-activity-timeline textarea{width:100%;min-height:80px;resize:vertical}
+.orbit-activity-timeline>h3{margin:0 0 12px}
+.orbit-update-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
+.orbit-update-field{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0}
+.orbit-activity-timeline .orbit-update-field label{display:block;margin:0;font-size:12px;font-weight:700;line-height:1.4;color:#5c6277}
+.orbit-activity-timeline .orbit-update-field :is(select,textarea){display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;margin:0;border:1px solid #dee1eb;border-radius:10px;padding:10px 12px;background:#fff;color:var(--ink,#252a40);font-size:14px;line-height:1.4}
+.orbit-activity-timeline .orbit-update-field select{min-height:44px}
+.orbit-activity-timeline .orbit-update-field textarea{min-height:96px;resize:vertical}
+.orbit-activity-timeline .orbit-update-field :is(select,textarea):focus{border-color:var(--violet,#6755d5);outline:2px solid var(--violet,#6755d5);outline-offset:-2px}
 .orbit-update-compose,.orbit-timeline-title,.orbit-timeline-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.orbit-update-compose{margin-top:6px}
+.orbit-activity-timeline .orbit-update-compose{margin-top:12px;gap:10px}
+.orbit-activity-timeline .orbit-update-compose .micro{flex:1 1 180px;min-width:0;line-height:1.5}
+.orbit-activity-timeline .orbit-update-compose .btn{flex:0 0 auto;min-height:40px;margin:0 0 0 auto}
+.orbit-activity-timeline #activityUpdateStatus{margin:8px 0 0}
+.orbit-activity-timeline #activityUpdateStatus:empty{display:none}
+.orbit-activity-timeline .orbit-timeline-title .btn{margin:0}
 .orbit-timeline-title{margin:12px 0 4px;border-top:1px solid var(--border);padding-top:10px}
 .orbit-timeline-title h3{margin:0}
 .orbit-timeline-entry{border-left:2px solid #7762d9;padding:8px 10px;margin:6px 0;background:rgba(119,98,217,.045);border-radius:0 7px 7px 0}
@@ -572,7 +583,7 @@ html{scrollbar-gutter:stable}
 .orbit-update-count{font-weight:700;color:#fff;background:#7762d9;padding:1px 5px;border-radius:10px;font-size:11px}
 .orbit-update-alert{color:#624fc0;border-color:#b9abf1;white-space:normal}
 .orbit-update-signal{border-left:3px solid #7762d9}
-@media(max-width:590px){.orbit-update-compose .btn,.orbit-update-actions button,.orbit-timeline-title button{min-height:40px}.orbit-timeline-entry{padding:7px 9px}}
+@media(max-width:590px){.orbit-activity-timeline .orbit-update-compose{flex-direction:column;align-items:stretch}.orbit-activity-timeline .orbit-update-compose .micro{flex:0 0 auto}.orbit-activity-timeline .orbit-update-compose .btn{align-self:stretch;width:100%;min-height:44px;margin:0}.orbit-update-actions button,.orbit-timeline-title button{min-height:40px}.orbit-timeline-entry{padding:7px 9px}}
 </style>
 </head>
 <body><a class="r47-skip" href="#main">Skip to main content</a>
@@ -777,7 +788,7 @@ function activityTimelineInit(a,form){
  const activeRecipients=[...new Set(recipients)].filter(x=>cloudRoster.some(m=>'m'+m.member_slot===x));
  const canSend=!/^(cancelled|canceled|archived)$/i.test(a.status||'')&&!/^(cancelled|canceled|archived)$/i.test(a.stage||'');
  const panel=document.createElement('section');panel.className='info-panel orbit-activity-timeline';panel.dataset.activityId=a.id;
- panel.innerHTML='<h3>Activity updates</h3>'+(canSend?'<label for="activityUpdateKind">Update type</label><select id="activityUpdateKind">'+activityKinds.map(k=>'<option>'+k+'</option>').join('')+'</select><label for="activityUpdateText">Your update</label><textarea id="activityUpdateText" rows="3" maxlength="2000" placeholder="Share progress, raise an issue or ask a question"></textarea><div class="orbit-update-compose"><span class="micro">'+(activeRecipients.length?'Notify '+activeRecipients.map(x=>html(member(x).name)).join(', '):'Saved to this activity; no other active recipient')+'</span><button type="button" class="btn primary mini" id="activitySendUpdate">Send update</button></div>':'')+'<p class="micro" id="activityUpdateStatus" role="status"></p><div class="orbit-timeline-title"><h3>Activity timeline</h3><button type="button" class="btn mini" id="activityRefreshTimeline">Refresh</button></div><div id="activityTimelineRows" aria-live="polite"><p class="micro">Loading timeline…</p></div><button type="button" class="btn mini" id="activityOlderEvents" hidden>Load earlier events</button>';
+ panel.innerHTML='<h3>Activity updates</h3>'+(canSend?'<div class="orbit-update-fields"><div class="orbit-update-field"><label for="activityUpdateKind">Update type</label><select id="activityUpdateKind">'+activityKinds.map(k=>'<option>'+k+'</option>').join('')+'</select></div><div class="orbit-update-field"><label for="activityUpdateText">Your update</label><textarea id="activityUpdateText" rows="3" maxlength="2000" placeholder="Share progress, raise an issue or ask a question"></textarea></div></div><div class="orbit-update-compose"><span class="micro">'+(activeRecipients.length?'Notify '+activeRecipients.map(x=>html(member(x).name)).join(', '):'Saved to this activity; no other active recipient')+'</span><button type="button" class="btn primary mini" id="activitySendUpdate">Send update</button></div>':'')+'<p class="micro" id="activityUpdateStatus" role="status"></p><div class="orbit-timeline-title"><h3>Activity timeline</h3><button type="button" class="btn mini" id="activityRefreshTimeline">Refresh</button></div><div id="activityTimelineRows" aria-live="polite"><p class="micro">Loading timeline…</p></div><button type="button" class="btn mini" id="activityOlderEvents" hidden>Load earlier events</button>';
  const anchor=form.querySelector('.form-options')||form.querySelector('.modal-actions');form.insertBefore(panel,anchor);
  const status=panel.querySelector('#activityUpdateStatus'),target=panel.querySelector('#activityTimelineRows'),older=panel.querySelector('#activityOlderEvents');
  let rows=[],offset=0,loading=false,request=null,sending=false;
