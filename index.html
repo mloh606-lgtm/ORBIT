@@ -543,7 +543,19 @@ html{scrollbar-gutter:stable}
 :root[data-product="orbit"] .orbit-activity-toolbar #activityTeam{height:36px!important}
 }
 @media(max-width:1099px){:root[data-product="orbit"] .orbit-activity-toolbar .orbit-search-row,:root[data-product="orbit"] .orbit-activity-toolbar .search{width:100%!important;max-width:none!important;min-width:0!important}}
-</style></head>
+</style><style id="orbit-day-jar-alignment">
+#main .orbit-day-shell .jar-pulse{min-width:0;container-type:inline-size}
+#main .orbit-day-shell .jar-pulse .jar-card{box-sizing:border-box;display:grid;grid-template-columns:minmax(0, .8fr) minmax(0,1.2fr);align-items:center;gap:12px;padding:12px;width:100%;max-width:100%;min-width:0;text-align:left;white-space:normal}
+#main .orbit-day-shell .jar-card .jar-illustration{width:100%;min-width:0}
+#main .orbit-day-shell .jar-card .jar-art{width:100%;max-width:110px;height:auto}
+#main .orbit-day-shell .jar-card .jar-info{width:100%;min-width:0;grid-template-columns:minmax(0,1fr);gap:5px}
+#main .orbit-day-shell .jar-card .jar-info>*{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#main .orbit-day-shell .jar-card .jar-info>strong{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 5px;font-variant-numeric:tabular-nums;font-size:clamp(22px,10cqi,29px)}
+#main .orbit-day-shell .jar-card .jar-info>strong small{font-size:11px;white-space:normal}
+#main .orbit-day-shell .jar-card .jar-meter{width:100%;min-width:0}
+@container (max-width:190px){#main .orbit-day-shell .jar-pulse .jar-card{grid-template-columns:minmax(0,1fr)}#main .orbit-day-shell .jar-card .jar-art{max-width:85px}}
+</style>
+</head>
 <body><a class="r47-skip" href="#main">Skip to main content</a>
 <div id="cloudAuthRoot" class="orbit-auth-root" aria-live="polite"><div class="orbit-auth-card"><h1>Connecting Orbit…</h1></div></div>
 <div class="app">
