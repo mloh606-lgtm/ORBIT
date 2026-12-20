@@ -665,22 +665,36 @@ function pulseOpen(a){return ![a.status,a.stage].some(v=>/^(done|completed?|clos
 function pulseCandidates(person,date){return data.activities.filter(a=>pulseEligible(a,person)&&pulseOpen(a)&&((Boolean(a.date)&&a.date<=date)||Boolean(a.planDate?.[person]&&a.planDate[person]<=date)))}
 function pulseNaturalCompare(a,b,date){const score=a=>a.blocked?7:a.priority==='Critical'?0:a.date<date?1:a.priority==='High'?2:a.priority==='Normal'?3:4;return score(a)-score(b)||(a.date+' '+(a.time||'99:99')).localeCompare(b.date+' '+(b.time||'99:99'))}
 function pulseNaturalTasks(person,date){return pulseCandidates(person,date).sort((a,b)=>pulseNaturalCompare(a,b,date))}
-function pulseTasks(person,date){const k=pulseKey(person,date);return pulseCandidates(person,date).sort((a,b)=>{
- const ra=a.planOrder?.[k],rb=b.planOrder?.[k];
- if(Number.isFinite(ra)&&Number.isFinite(rb))return ra-rb;
- if(Number.isFinite(ra))return -1;if(Number.isFinite(rb))return 1;
- return pulseNaturalCompare(a,b,date)
-})}
+// A saved sequence remains in force after its planning day. A later explicit
+// sequence supersedes earlier snapshots; future plans never affect today's order.
+function pulseSavedRank(a,person,date){
+ const prefix=person+'|';let latest=null;
+ for(const [key,rank] of Object.entries(a.planOrder||{})){
+  if(!key.startsWith(prefix)||!Number.isFinite(rank))continue;
+  const day=key.slice(prefix.length);
+  if(/^\d{4}-\d{2}-\d{2}$/.test(day)&&day<=date&&(!latest||day>latest.day))latest={day,rank};
+ }
+ return latest
+}
+function pulseTasks(person,date){
+ const rows=pulseCandidates(person,date),ranks=new Map(rows.map(a=>[a.id,pulseSavedRank(a,person,date)]));
+ return rows.sort((a,b)=>{
+  const ra=ranks.get(a.id),rb=ranks.get(b.id);
+  if(ra&&rb)return rb.day.localeCompare(ra.day)||ra.rank-rb.rank||String(a.id).localeCompare(String(b.id));
+  if(ra)return -1;if(rb)return 1;
+  return pulseNaturalCompare(a,b,date)||String(a.id).localeCompare(String(b.id))
+ })
+}
 function choreoRecordRank(a,person,date,from,to){const natural=pulseNaturalTasks(person,date).findIndex(x=>x.id===a.id);if(natural<0)return;a.planHistory=Array.isArray(a.planHistory)?a.planHistory:[];a.planHistory.push({person,date,by:data.activeUserId,action:'reordered',fromRank:from,rank:to,naturalRank:natural,changed:to!==natural,at:new Date().toISOString()})}
 function choreoCreditDay(){return state.view==='pulse'||state.view==='choreo'?state.pulseDate:TODAY}
 function choreoOrderContext(person,day,cache){const key=pulseKey(person,day);if(cache.has(key))return cache.get(key);const ctx={natural:new Map(pulseNaturalTasks(person,day).map((a,i)=>[a.id,i])),actual:new Map(pulseTasks(person,day).map((a,i)=>[a.id,i]))};cache.set(key,ctx);return ctx}
-function choreoLatestRank(a,person,day){const history=Array.isArray(a.planHistory)?a.planHistory:[];for(let i=history.length-1;i>=0;i--){const h=history[i];if(h.person!==person)continue;if(h.action==='reordered'){if(h.date===day)return h;continue}if(!h.action||['planned','deferred','declined','returned','restored'].includes(h.action))return null}return null}
+function choreoLatestRank(a,person,day){const history=Array.isArray(a.planHistory)?a.planHistory:[];for(let i=history.length-1;i>=0;i--){const h=history[i];if(h.person!==person)continue;if(h.action==='reordered'){if(h.date<=day)return h;continue}if(!h.action||['planned','deferred','declined','returned','restored'].includes(h.action))return null}return null}
 function choreoCredits(a,person='all',day=choreoCreditDay(),cache=new Map()){
  if(!a||!pulseOpen(a))return [];const history=Array.isArray(a.planHistory)?a.planHistory:[],people=person==='all'?[...new Set([a.ownerId,a.coLeadId,(!a.ownerId?a.createdBy:null)].filter(Boolean))]:[person],out=[];
  for(const p of people){if(!pulseEligible(a,p))continue;const plan=a.planDate?.[p],original=a.startDate||a.date;
   if(plan&&plan<a.date&&plan!==original){const h=[...history].reverse().find(x=>x.person===p&&x.action!=='reordered');const by=h&&h.date===plan&&(!h.action||['planned','deferred'].includes(h.action))?h.by:null;out.push({person:p,by:by||null,kind:'timing',date:plan})}
   const days=person==='all'?[...new Set([day,...Object.keys(a.planOrder||{}).filter(k=>k.startsWith(p+'|')).map(k=>k.slice(p.length+1)).filter(d=>d>=TODAY)])]:[day];
-  for(const d of days){if(!Number.isFinite(a.planOrder?.[pulseKey(p,d)]))continue;const h=choreoLatestRank(a,p,d);if(!h?.by||h.changed!==true)continue;const ctx=choreoOrderContext(p,d,cache),natural=ctx.natural.get(a.id),actual=ctx.actual.get(a.id);if(natural===undefined||actual===undefined||natural===actual)continue;out.push({person:p,by:h.by,kind:'order',date:d})}
+  for(const d of days){const saved=pulseSavedRank(a,p,d);if(!saved)continue;const h=choreoLatestRank(a,p,saved.day);if(!h?.by||h.changed!==true)continue;const ctx=choreoOrderContext(p,d,cache),natural=ctx.natural.get(a.id),actual=ctx.actual.get(a.id);if(natural===undefined||actual===undefined||natural===actual)continue;if(!out.some(c=>c.person===p&&c.kind==='order'&&c.date===h.date))out.push({person:p,by:h.by,kind:'order',date:h.date})}
  }
  return out
 }
@@ -725,8 +739,8 @@ function pulseAcknowledge(id,nid,choice='dismiss'){const a=data.activities.find(
  if(choice==='later'){n.snoozeUntil=new Date(Date.now()+2*60*60*1000).toISOString();commit('Suggestion deferred for two hours');return}
  if(choice==='accept'&&(!pulseOpen(a)||!pulseEligible(a,n.to))){toast('This activity is no longer in your assigned work');return}
  n.seen=true;n.seenAt=new Date().toISOString();n.response=choice;if(choice==='accept')n.progressAtAcceptance=Number(a.progress||0);
- if(choice==='accept'){a.planDate=a.planDate||{};a.planDate[n.to]=[a.planDate[n.to],localDate(new Date()),a.date].filter(Boolean).sort()[0];const queue=pulseTasks(n.to,TODAY);[a,...queue.filter(x=>x.id!==a.id)].forEach((item,i)=>{item.planOrder=item.planOrder||{};item.planOrder[pulseKey(n.to,TODAY)]=i})}
- commit(choice==='accept'?'Moved to your first priority':'Kept your plan unchanged');
+ if(choice==='accept'){a.planDate=a.planDate||{};a.planDate[n.to]=[a.planDate[n.to],localDate(new Date()),a.date].filter(Boolean).sort()[0]}
+ commit(choice==='accept'?'Suggestion accepted; saved choreography unchanged':'Kept your plan unchanged');
 }
 // Activity updates are independent of standard Nudges, plans, and Cookies.
 let activityInbox=[],activityInboxLoading=false,activityInboxError=false;
@@ -797,7 +811,7 @@ async function activityAcknowledge(id,button){
 }
 function activityReply(id){activityModal(id);const kind=document.getElementById('activityUpdateKind'),input=document.getElementById('activityUpdateText');if(kind&&input){kind.value='Reply';input.scrollIntoView({block:'center'});input.focus({preventScroll:true})}}
 
-function pulseResponse(a,n){return '<div class="pulse-nudge"><b>'+html(a.title)+'</b><div class="pulse-muted">'+html(n.kind||'Focus')+' · Suggested by '+html(member(n.from).name)+'</div><p class="pulse-hint" style="margin:6px 0">'+html(n.reason||PULSE_NUDGE_TYPES.Focus)+'</p><div class="pulse-hint">Your choice. Ownership and deadline stay the same.'+(n.accountability?' Accountability check-in: unanswered after 24h or accepted with no progress after 24h may cost one cookie bite. Declining is not penalised.':'')+'</div><div class="pulse-actions orbit-nudge-actions" role="group" aria-label="Respond to nudge">'+[['accept','Bring forward'],['later','Consider later'],['dismiss','Keep my plan']].map(([v,label])=>'<button class="pulse-iconbtn" data-action="pulse-ack" data-id="'+html(a.id)+'" data-nid="'+html(n.id)+'" data-choice="'+v+'">'+label+'</button>').join('')+'</div></div>'}
+function pulseResponse(a,n){return '<div class="pulse-nudge"><b>'+html(a.title)+'</b><div class="pulse-muted">'+html(n.kind||'Focus')+' · Suggested by '+html(member(n.from).name)+'</div><p class="pulse-hint" style="margin:6px 0">'+html(n.reason||PULSE_NUDGE_TYPES.Focus)+'</p><div class="pulse-hint">Your choice. Ownership, deadline and saved choreography stay the same.'+(n.accountability?' Accountability check-in: unanswered after 24h or accepted with no progress after 24h may cost one cookie bite. Declining is not penalised.':'')+'</div><div class="pulse-actions orbit-nudge-actions" role="group" aria-label="Respond to nudge">'+[['accept','Bring forward'],['later','Consider later'],['dismiss','Keep my plan']].map(([v,label])=>'<button class="pulse-iconbtn" data-action="pulse-ack" data-id="'+html(a.id)+'" data-nid="'+html(n.id)+'" data-choice="'+v+'">'+label+'</button>').join('')+'</div></div>'}
 
 function cookieHealth(a,now=Date.now(),day=localDate(new Date(now))){
  if(a.status==='Done'||a.stage==='Done'||a.status==='Cancelled'||a.stage==='Cancelled')return {bites:0,why:'Commitment closed'};
