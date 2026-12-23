@@ -383,7 +383,7 @@ function load(manual=false,session=activeSession){
   if(!s.authorized){showRestricted();return false}
   if(typeof s.legacy_authorized!=='boolean'||!Array.isArray(s.group?.subsidiaries)||!s.group.subsidiaries.length)throw Error('Invalid executive access response.');
   groupBootData=s.group;updateAppReturn(s.group.subsidiaries,s.legacy_authorized);
-  $('forewardGroupScope').textContent='Executive access: '+s.group.subsidiaries.map(x=>x.name+' ('+String(x.executive_role).toUpperCase()+')').join(' · ');
+  $('forewardGroupScope').textContent='Executive access: '+s.group.subsidiaries.map(x=>x.name+' ('+(x.executive_role==='ceo'?'L1':x.executive_role==='coo'?'L2':'Standard access')+')').join(' · ');
   if(!s.legacy_authorized){
    if(s.workspace||s.tray||s.commitments||s.outcomes||s.organisation)throw Error('Unexpected legacy records in group-only response.');
    invalidatePreparedScreens();workspace={};tray=[];directionCommitments=new Map();outcomes=new Map();deferred.clear();ownerFilter=null;riskOnly=false;window.ORBIT_ORGANISATION?.clear();
