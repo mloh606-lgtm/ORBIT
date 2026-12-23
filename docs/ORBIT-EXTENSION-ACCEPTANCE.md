@@ -19,3 +19,6 @@ The remaining scoped In-tray, recovery operations and legacy datastore conversio
 
 ## Live migration update — 2026-12-23
 Dynamic legacy roster, scoped Capacity/Cookie and scoped In-tray/Recovery migrations applied successfully with embedded rollback-only fixture tests. Anonymous execution denied for all four scoped RPCs. Corrected ambiguous In-tray list columns and fixture request ID. Legacy adapter retirement, full commitments/harvest parity and browser acceptance remain pending. No Cloudflare deployment.
+
+## Owner acceptance checklist — 23 December 2026
+All 13 checklist items marked passed by Meng in ChatGPT: workspace switching, common interface, JEV denial, three mobile menus, alignment and overflow, smooth switching, activity lifecycle, calendar/agenda/projects/documents, capacity/cookies, In-tray/checkpoints, Stephanie access, subsidiary isolation and appointment-based FOREWARD. Owner-reported results only; deployed build identifier and independent browser evidence not supplied. No deployment initiated by ChatGPT. Full legacy datastore and adapter retirement still requires parity verification.
