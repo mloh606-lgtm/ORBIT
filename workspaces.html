@@ -5,7 +5,7 @@
 dialog{width:min(560px,calc(100% - 24px));max-height:90vh;overflow:auto;border:1px solid #dfe1ea;border-radius:12px;padding:18px;color:inherit}dialog::backdrop{background:#24243d66}dialog .field{margin:10px 0}textarea{width:100%;min-height:88px;font:inherit;padding:9px;border:1px solid #cdd0dc;border-radius:8px}dialog .toolbar{justify-content:flex-end;margin-top:14px}#editTimeline{max-height:160px;overflow:auto;white-space:pre-wrap;font-size:13px}.list li button{align-self:center}
 .tabs{display:flex;gap:8px;margin:12px 0}.tabs button[aria-pressed=true]{background:#ece8ff;border-color:var(--purple);color:#43329d}.calendar-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}.calendar-tools h3{margin:0;flex:1;min-width:160px;font-size:16px}.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.calendar-day{border:1px solid #e3e4ec;border-radius:8px;min-width:0;min-height:125px;padding:7px}.calendar-day.today{border-color:var(--purple)}.calendar-day h4{font-size:13px;margin:0 0 7px}.calendar-event{display:block;width:100%;text-align:left;padding:7px;margin:5px 0;border:1px solid #d5d0f7;background:#f5f3ff;overflow-wrap:anywhere;font-size:13px;font-weight:500}.calendar-event strong,.calendar-event small{display:block}.calendar-event.done{background:#f1f2f5;border-color:#e3e4ec}div.calendar-event{min-height:44px;border-radius:8px}.calendar-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.calendar-form-grid .wide{grid-column:1/-1}@media(max-width:720px){.calendar-grid{grid-template-columns:1fr}.calendar-day{min-height:0}.calendar-tools h3{flex-basis:100%}.calendar-form-grid{grid-template-columns:1fr}.calendar-form-grid .wide{grid-column:auto}}
 </style></head><body><main>
-<header><div><small>ORBIT · PipoNex Group</small><h1>Workspaces</h1></div><button id="signout" hidden>Sign out</button></header>
+<header><div><small>ORBIT · PipoNex Group</small><h1>Workspaces</h1></div><div class="toolbar"><a class="action" id="forewardLink" href="./foreward.html" hidden>FOREWARD</a><button id="signout" hidden>Sign out</button></div></header>
 <p id="status" class="status" role="status" aria-live="polite">Checking sign-in…</p>
 <section id="login" class="login" hidden><h2>Sign in to ORBIT</h2><form id="loginForm"><div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="username" required></div><div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div><button class="primary" type="submit">Sign in</button></form></section>
 <section id="directory" hidden><div class="field"><label for="workspace">Workspace</label><select id="workspace"></select></div><p class="help">Choose a workspace you have permission to access. Draft workspaces do not appear here.</p></section>
@@ -98,10 +98,10 @@ async function selectScope(id){
  finally{if(token===epoch)lock(false)}
 }
 async function start(session){
- const token=++epoch;blank();view='activities';weekDate='';allowed=[];sessionId=session?.user?.id||null;lock(false);show('directory',false);show('login',!sessionId);show('signout',!!sessionId);$('workspace').replaceChildren();
+ const token=++epoch;blank();view='activities';weekDate='';allowed=[];show('forewardLink',false);sessionId=session?.user?.id||null;lock(false);show('directory',false);show('login',!sessionId);show('signout',!!sessionId);$('workspace').replaceChildren();
  if(!sessionId){msg('Sign in to view your workspaces.');return}
  msg('Checking workspace access…');
- try{const list=await rpc('orbit_workspace_directory_v1');if(token!==epoch)return;allowed=Array.isArray(list)?list:[];if(!allowed.length){msg('No active workspace access. Contact your administrator.',true);return}
+ try{const list=await rpc('orbit_workspace_directory_v1');if(token!==epoch)return;allowed=Array.isArray(list)?list:[];show('forewardLink',allowed.some(a=>['legacy','active'].includes(a.status)&&a.persona==='admin'&&['ceo','coo'].includes(a.executive_role)));if(!allowed.length){msg('No active workspace access. Contact your administrator.',true);return}
  for(const a of allowed){const opt=document.createElement('option');opt.value=a.subsidiary_id;opt.textContent=a.name;$('workspace').append(opt)}
  show('directory',true);const requested=new URLSearchParams(location.search).get('subsidiary');if(requested&&!allowed.some(a=>a.subsidiary_id===requested)){msg('Requested workspace is not authorised. Choose from your available workspaces.',true);const opt=document.createElement('option');opt.value='';opt.textContent='Choose workspace';opt.disabled=true;$('workspace').prepend(opt);$('workspace').value='';return}
  $('workspace').value=requested||allowed.find(a=>a.status==='legacy')?.subsidiary_id||allowed[0].subsidiary_id;await selectScope($('workspace').value)
@@ -117,7 +117,7 @@ $('activityForm').onsubmit=async event=>{event.preventDefault();if(busy||!ready(
 };
 $('loginForm').onsubmit=async e=>{e.preventDefault();const {error}=await client.auth.signInWithPassword({email:$('email').value,password:$('password').value});$('password').value='';if(error)msg('Sign-in failed. Check your credentials.',true)};
 $('signout').onclick=async()=>{if(busy)return;if((queueDirty||calendarDirty()||$('title').value.trim())&&!confirm('Discard unsaved changes?'))return;await client.auth.signOut()};
-client.auth.onAuthStateChange((event,session)=>{if((session?.user?.id||null)!==sessionId||event==='SIGNED_OUT'){++epoch;blank();show('directory',false);setTimeout(()=>start(session),0)}});
+client.auth.onAuthStateChange((event,session)=>{if((session?.user?.id||null)!==sessionId||event==='SIGNED_OUT'){++epoch;blank();show('directory',false);show('forewardLink',false);setTimeout(()=>start(session),0)}});
 client.auth.getSession().then(({data})=>start(data?.session)).catch(()=>msg('Sign-in unavailable.',true));
 })();
 </script></body></html>
