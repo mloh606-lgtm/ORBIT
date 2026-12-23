@@ -590,7 +590,17 @@ html{scrollbar-gutter:stable}
 @media(max-width:590px){.orbit-activity-timeline .orbit-update-compose{flex-direction:column;align-items:stretch}.orbit-activity-timeline .orbit-update-compose .micro{flex:0 0 auto}.orbit-activity-timeline .orbit-update-compose .btn{align-self:stretch;width:100%;min-height:44px;margin:0}.orbit-update-actions button,.orbit-timeline-title button{min-height:40px}.orbit-timeline-entry{padding:7px 9px}}
 </style>
 <style id="orbit-completion-layout">.modal .orbit-completion-field{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:14px 0;min-width:0}.modal .orbit-completion-field label{display:block;margin:0;line-height:1.4}.modal .orbit-completion-field textarea{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-height:96px;padding:10px;margin:0;border:1px solid var(--ds-border,#d7dae6);border-radius:10px;font:inherit;resize:vertical}.modal .orbit-completion-field textarea:focus-visible{outline-offset:-3px}.modal:has(.orbit-completion-field) .modal-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}@media(max-width:590px){.modal:has(.orbit-completion-field) .modal-actions button{min-height:44px}}</style>
-<style>#orbitWorkspaceSelector{width:auto;max-width:150px;min-height:32px;padding:4px 8px;font-size:12px}.orbit-scope-name{font-size:12px;color:var(--violet);font-weight:700;white-space:normal;overflow-wrap:anywhere}#orbitWorkspaceSelector[hidden]{display:none} [data-scope-unavailable]{opacity:.55;cursor:not-allowed}@media(max-width:590px){#orbitWorkspaceSelector{max-width:130px;min-height:36px}.orbit-scope-name{max-width:120px}}</style></head>
+<style>#orbitWorkspaceSelector{width:auto;max-width:150px;min-height:32px;padding:4px 8px;font-size:12px}.orbit-scope-name{font-size:12px;color:var(--violet);font-weight:700;white-space:normal;overflow-wrap:anywhere}#orbitWorkspaceSelector[hidden]{display:none} [data-scope-unavailable]{opacity:.55;cursor:not-allowed}@media(max-width:590px){#orbitWorkspaceSelector{max-width:130px;min-height:36px}.orbit-scope-name{max-width:120px}}</style>
+<style id="orbit-harmony-header">
+/* Shared subsidiary chrome: preserve existing navigation and responsive behaviour. */
+.orbit-ready .topbar .orbit-app-release,.orbit-ready .topbar [data-organisation-identity]{display:none!important}
+.topbar .orbit-title-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+#orbitWorkspaceSelector:not([hidden]){font:inherit;font-size:12px;font-weight:650;color:inherit;background:transparent;border:1px solid #d9d8e5;border-radius:9px;padding:7px 9px;max-width:100%;min-height:34px}
+#orbitCloudTopStatus{display:inline-flex;align-items:center;gap:5px;font-size:11px;white-space:nowrap}
+#orbitWorkspaceName:not([hidden]){font-size:12px;font-weight:650}
+@media(max-width:600px){#orbitWorkspaceSelector:not([hidden]){min-height:44px}.topbar .orbit-title-line{gap:6px}}
+</style>
+</head>
 <body><a class="r47-skip" href="#main">Skip to main content</a>
 <div id="cloudAuthRoot" class="orbit-auth-root" aria-live="polite"><div class="orbit-auth-card"><h1>Opening ORBIT securely…</h1></div></div>
 <div class="app">
