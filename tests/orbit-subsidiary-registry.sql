@@ -1,0 +1,34 @@
+BEGIN;
+DO $test$
+DECLARE e1 text;e2 text;e3 text;u uuid:=gen_random_uuid();r jsonb;s1 uuid;s2 uuid;legacy uuid;before_rev bigint;blocked boolean;
+BEGIN
+ SELECT email INTO e1 FROM public.orbit_allowed_emails WHERE role='admin' AND is_active ORDER BY email LIMIT 1;
+ SELECT email INTO e2 FROM public.orbit_allowed_emails WHERE role='admin' AND is_active ORDER BY email OFFSET 1 LIMIT 1;
+ SELECT email INTO e3 FROM public.orbit_allowed_emails WHERE role='admin' AND is_active ORDER BY email OFFSET 2 LIMIT 1;
+ IF e3 IS NULL THEN RAISE EXCEPTION 'Need three admins for isolation test'; END IF;
+ SELECT revision INTO before_rev FROM public.orbit_workspace WHERE id='main';
+ IF EXISTS(SELECT 1 FROM orbit_tenant_internal.super_admins) THEN RAISE EXCEPTION 'Appointments already configured; use staging test'; END IF;
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',u,'email',e1,'role','authenticated')::text,true);
+ r:=public.orbit_subsidiary_registry('list','{}');
+ IF (r->>'can_manage')::boolean THEN RAISE EXCEPTION 'Unappointed admin allowed'; END IF;
+ INSERT INTO orbit_tenant_internal.super_admins VALUES(1,e1),(2,e2);
+ blocked:=false;BEGIN INSERT INTO orbit_tenant_internal.super_admins VALUES(3,e3); EXCEPTION WHEN check_violation THEN blocked:=true;END;
+ IF NOT blocked THEN RAISE EXCEPTION 'Third super admin allowed';END IF;
+ r:=public.orbit_subsidiary_registry('create',jsonb_build_object('name','Test draft A '||u));s1:=(r->>'id')::uuid;
+ r:=public.orbit_subsidiary_registry('create',jsonb_build_object('name','Test draft B '||u));s2:=(r->>'id')::uuid;
+ PERFORM public.orbit_subsidiary_registry('membership',jsonb_build_object('subsidiary_id',s1,'email',e3,'display_name','test','persona','admin','executive_role','ceo','active',true));
+ PERFORM public.orbit_subsidiary_registry('membership',jsonb_build_object('subsidiary_id',s2,'email',e3,'display_name','test','persona','admin','executive_role','coo','active',true));
+ IF (SELECT count(*) FROM orbit_tenant_internal.memberships WHERE email=e3 AND subsidiary_id IN(s1,s2) AND active)<>2 THEN RAISE EXCEPTION 'Cross-subsidiary membership failed';END IF;
+ PERFORM public.orbit_subsidiary_registry('membership',jsonb_build_object('subsidiary_id',s2,'email',e3,'display_name','test','persona','admin','executive_role','coo','active',false));
+ IF EXISTS(SELECT 1 FROM orbit_tenant_internal.memberships WHERE email=e3 AND subsidiary_id=s2 AND active) THEN RAISE EXCEPTION 'Revocation failed';END IF;
+ SELECT id INTO legacy FROM orbit_tenant_internal.subsidiaries WHERE status='legacy';
+ blocked:=false;BEGIN PERFORM public.orbit_subsidiary_registry('membership',jsonb_build_object('subsidiary_id',legacy,'email',e3,'display_name','test','persona','admin','executive_role','coo','active',false)); EXCEPTION WHEN insufficient_privilege THEN blocked:=true;END;
+ IF NOT blocked THEN RAISE EXCEPTION 'Legacy membership changed';END IF;
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',gen_random_uuid(),'email',e3,'role','authenticated')::text,true);
+ blocked:=false;BEGIN PERFORM public.orbit_subsidiary_registry('create','{"name":"Denied"}'); EXCEPTION WHEN insufficient_privilege THEN blocked:=true;END;
+ IF NOT blocked THEN RAISE EXCEPTION 'Third admin allowed to create';END IF;
+ IF has_function_privilege('anon','public.orbit_subsidiary_registry(text,jsonb)','EXECUTE') OR has_table_privilege('authenticated','orbit_tenant_internal.memberships','SELECT') THEN RAISE EXCEPTION 'Exposed private registry';END IF;
+ IF (SELECT revision FROM public.orbit_workspace WHERE id='main')<>before_rev THEN RAISE EXCEPTION 'Workspace revision changed';END IF;
+END $test$;
+ROLLBACK;
+SELECT 'PASS: two slots, third-admin denial, draft create, cross-subsidiary roles, revocation, legacy protection, anonymous/direct table denial and unchanged workspace' AS result;
