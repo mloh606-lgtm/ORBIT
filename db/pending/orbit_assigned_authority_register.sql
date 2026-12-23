@@ -166,3 +166,39 @@ END $function$
 ;
 -- Retire designation mutation endpoint at coordinated cutover.
 REVOKE EXECUTE ON FUNCTION public.orbit_set_executive_role(smallint,text) FROM PUBLIC,anon,authenticated;
+
+-- Revoke grants on loss or change of the membership/identity binding.
+-- Install only at coordinated cutover, after migration reconciliation.
+CREATE FUNCTION orbit_tenant_internal.revoke_stale_assigned_authority()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF TG_TABLE_SCHEMA='public' AND TG_TABLE_NAME='orbit_allowed_emails' THEN
+  IF TG_OP='DELETE' THEN
+   DELETE FROM orbit_tenant_internal.assigned_authority g USING orbit_tenant_internal.subsidiaries s WHERE g.subsidiary_id=s.id AND s.status='legacy' AND g.email=OLD.email;
+  ELSIF NEW.email IS DISTINCT FROM OLD.email OR NEW.member_slot IS DISTINCT FROM OLD.member_slot OR NEW.is_active IS DISTINCT FROM OLD.is_active OR NEW.role='observer' THEN
+   DELETE FROM orbit_tenant_internal.assigned_authority g USING orbit_tenant_internal.subsidiaries s WHERE g.subsidiary_id=s.id AND s.status='legacy' AND g.email=OLD.email;
+  END IF;
+ ELSIF TG_TABLE_NAME='memberships' THEN
+  IF TG_OP='DELETE' THEN
+   DELETE FROM orbit_tenant_internal.assigned_authority WHERE subsidiary_id=OLD.subsidiary_id AND email=OLD.email;
+  ELSIF NEW.email IS DISTINCT FROM OLD.email OR NEW.subsidiary_id IS DISTINCT FROM OLD.subsidiary_id OR NEW.member_slot IS DISTINCT FROM OLD.member_slot OR NEW.active IS DISTINCT FROM OLD.active OR NEW.persona='observer' THEN
+   DELETE FROM orbit_tenant_internal.assigned_authority WHERE subsidiary_id=OLD.subsidiary_id AND email=OLD.email;
+  END IF;
+ ELSIF TG_TABLE_NAME='identities' THEN
+  IF TG_OP='DELETE' THEN
+   DELETE FROM orbit_tenant_internal.assigned_authority WHERE email=OLD.email;
+  ELSIF NEW.email IS DISTINCT FROM OLD.email OR NEW.auth_user_id IS DISTINCT FROM OLD.auth_user_id THEN
+   DELETE FROM orbit_tenant_internal.assigned_authority WHERE email=OLD.email;
+  END IF;
+ ELSIF TG_TABLE_SCHEMA='auth' AND TG_TABLE_NAME='users' THEN
+  IF NEW.email IS DISTINCT FROM OLD.email OR NEW.email_confirmed_at IS DISTINCT FROM OLD.email_confirmed_at THEN
+   DELETE FROM orbit_tenant_internal.assigned_authority WHERE auth_user_id=OLD.id;
+  END IF;
+ END IF;
+ RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION orbit_tenant_internal.revoke_stale_assigned_authority() FROM PUBLIC,anon,authenticated;
+CREATE TRIGGER orbit_revoke_legacy_authority AFTER UPDATE OR DELETE ON public.orbit_allowed_emails FOR EACH ROW EXECUTE FUNCTION orbit_tenant_internal.revoke_stale_assigned_authority();
+CREATE TRIGGER orbit_revoke_membership_authority AFTER UPDATE OR DELETE ON orbit_tenant_internal.memberships FOR EACH ROW EXECUTE FUNCTION orbit_tenant_internal.revoke_stale_assigned_authority();
+CREATE TRIGGER orbit_revoke_identity_authority AFTER UPDATE OR DELETE ON orbit_tenant_internal.identities FOR EACH ROW EXECUTE FUNCTION orbit_tenant_internal.revoke_stale_assigned_authority();
+CREATE TRIGGER orbit_revoke_auth_authority AFTER UPDATE OF email,email_confirmed_at ON auth.users FOR EACH ROW EXECUTE FUNCTION orbit_tenant_internal.revoke_stale_assigned_authority();
