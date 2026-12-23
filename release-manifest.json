@@ -1,9 +1,9 @@
 {
   "release": "Control Tower R5.9E.5",
   "orbit_release": "ORBIT Harmony — controlled release candidate",
-  "source_commit": "a816e99ae2e0f156f1b701daa18b72127470a8e4",
+  "source_commit": "ae0439ff67cfaf2e2a08acafafddcfa83191180e",
   "baseline_source_commit": "0ed080ad599a2ec97cbde47fdfd58e4321189ed6",
-  "verification": "Harmony styles consolidated; owner design acceptance provisional; live database migrations applied; desktop/mobile visual and regression acceptance pending.",
+  "verification": "Branch comparison verified: only index.html and release-manifest.json changed versus main; Harmony style and member helper each present once. Index blob verified. Browser, JavaScript runtime and desktop/mobile regression acceptance pending; other manifest fingerprints not independently revalidated.",
   "git_blob_sha1": {
     "_headers": "369b092cb77ef2b31d3baa5f8c2c9a62df5355d0",
     "admin.html": "7acf853c5668efb2bf491ef32c5528576020ec5a",
@@ -13,7 +13,7 @@
     "foreward.html": "f13500c83af3d352965c97f85730077924b20f55",
     "foreward.webmanifest": "967728a1f6f0448aaa11e955d3d984c15d27c914",
     "horizon.html": "ae8f648002ee16ca958a0ad4a38227548f9d7f60",
-    "index.html": "1b633631aa6b2b09b5c8220080c46da79129eb93",
+    "index.html": "200ae1fa23d75bf9e38eb176b74806d608765244",
     "mobile.html": "203718282468a469e457322d9971091e193c2b75",
     "orbit-access-r47.css": "e62b55e048fcc2de2c47201dfa76a09480c14f4f",
     "orbit-access-r47.js": "4bdc73d455439d54fd1ccdf1349f6d910082236c",
