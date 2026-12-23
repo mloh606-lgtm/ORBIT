@@ -600,6 +600,23 @@ html{scrollbar-gutter:stable}
 #orbitWorkspaceName:not([hidden]){font-size:12px;font-weight:650}
 @media(max-width:600px){#orbitWorkspaceSelector:not([hidden]){min-height:44px}.topbar .orbit-title-line{gap:6px}}
 </style>
+
+<style id="orbit-harmony-design">
+/* Harmony shared visual tokens; no layout or application state changes. */
+:root{--harmony-font:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;--harmony-radius:12px;--harmony-line:#e1e2e9}
+body,button,input,select,textarea{font-family:var(--harmony-font)}
+body{-webkit-font-smoothing:antialiased}
+.sidebar{background:#252637}
+.topbar{border-bottom-color:var(--harmony-line)}
+.page-title{letter-spacing:-.035em}
+.panel{border-radius:var(--harmony-radius);box-shadow:0 1px 3px rgba(25,28,48,.045)}
+.panel-title{letter-spacing:-.025em;font-weight:700}
+.btn{border-radius:9px;font-weight:650;box-shadow:none}
+.btn.primary{box-shadow:0 2px 5px rgba(103,85,213,.16)}
+.user-control{border-radius:10px}
+.btn:focus-visible,#orbitWorkspaceSelector:focus-visible{outline:2px solid var(--violet,#6755d5);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.btn,.user-control,#orbitWorkspaceSelector{transition:none!important}}
+</style>
 </head>
 <body><a class="r47-skip" href="#main">Skip to main content</a>
 <div id="cloudAuthRoot" class="orbit-auth-root" aria-live="polite"><div class="orbit-auth-card"><h1>Opening ORBIT securely…</h1></div></div>
