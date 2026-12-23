@@ -630,6 +630,22 @@ body{-webkit-font-smoothing:antialiased}
 .orbit-day-shell .pulse-side>.jar-pulse img{max-width:100%;height:auto;object-fit:contain}
 @media(min-width:901px){.orbit-day-shell .pulse-side{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}}
 </style>
+
+<style id="orbit-harmony-navigation">
+/* Shared navigation and modal polish; retain all existing routes and actions. */
+.sidebar .nav-items{gap:3px}
+.sidebar .nav-button{border-radius:8px;line-height:1.35}
+.orbit-app-switch{gap:4px;align-items:center}
+.orbit-app-switch a,.orbit-app-switch span{border-radius:7px}
+.orbit-app-switch a:focus-visible,.sidebar .nav-button:focus-visible{outline:2px solid #a99af4;outline-offset:2px}
+.modal{border-radius:16px;box-shadow:0 16px 48px rgba(18,21,45,.22)}
+.modal-head{border-bottom:1px solid var(--harmony-line);padding-bottom:14px}
+.modal .modal-body{padding-top:16px}
+.modal h2{font-weight:700;letter-spacing:-.025em}
+.modal :is(input,select,textarea){font-family:var(--harmony-font);max-width:100%;box-sizing:border-box}
+.modal-actions .right{flex-wrap:wrap}
+@media(max-width:600px){.modal{border-radius:14px}.modal-head{padding:16px}.modal .modal-body{padding:14px 16px 20px}.modal-actions .right{gap:8px}}
+</style>
 </head>
 <body><a class="r47-skip" href="#main">Skip to main content</a>
 <div id="cloudAuthRoot" class="orbit-auth-root" aria-live="polite"><div class="orbit-auth-card"><h1>Opening ORBIT securely…</h1></div></div>
