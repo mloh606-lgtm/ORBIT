@@ -1,0 +1,45 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
+const html=fs.readFileSync(process.argv[2]||path.join(__dirname,'../index.html'),'utf8'),js=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+new vm.Script(js);
+const take=(a,b)=>{let x=js.indexOf(a),y=js.indexOf(b,x+a.length);assert(x>=0&&y>x,a);return js.slice(x,y)};
+const ctx=vm.createContext({console:{error(){},warn(){}},Date,Map,Set,Promise,JSON,localStorage:{m:new Map(),getItem(k){return this.m.get(k)||null},setItem(k,v){this.m.set(k,v)},removeItem(k){this.m.delete(k)}},setTimeout:f=>f(),normaliseAgile:x=>x,validShape:x=>!!x.activities,cloudStatusSet:s=>ctx.status=s,toast:s=>ctx.messages.push(s),messages:[]});
+vm.runInContext(take("const CLOUD_BACKUP_KEY","function cloudEmpty(")+take("function cloudDone(","let cloudRefreshing=false;"),ctx);
+const run=x=>vm.runInContext(x,ctx);
+const base={id:'pnmb',title:'Tighten',createdBy:'m3',ownerId:'m1',status:'Planned',stage:'To do',progress:0,priority:'Critical',date:'2026-12-18',planOrder:{'m1|2026-12-20':1}};
+const e={id:'c1',by:'m1',to:'m3',at:'2026-12-22T16:48:13.351Z',seen:false};
+const done={...base,status:'Done',stage:'Done',progress:100,completion:e,completionHistory:[e]};
+const merge=(b,l,r)=>{ctx.b=b;ctx.l=l;ctx.r=r;return run('cloudMergeActivity(b,l,r,[])')};
+assert(run('sameJson({a:1,b:{c:2,d:3}},{b:{d:3,c:2},a:1})'));
+assert(!run('sameJson([1,2],[2,1])'));
+let m=merge(base,{...base,priority:'Low'},done);assert.equal(m.status,'Done');assert.equal(m.priority,'Low');assert.equal(m.progress,100);
+m=merge(base,done,{...base,planOrder:{'m1|2026-12-20':2}});assert.equal(m.stage,'Done');assert.equal(m.planOrder['m1|2026-12-20'],2);
+m=merge(base,{...base,planOrder:{...base.planOrder,'m1|2026-12-21':3}},{...done,planOrder:{...base.planOrder,'m2|2026-12-21':9}});assert.equal(m.status,'Done');assert.equal(m.planOrder['m1|2026-12-21'],3);assert.equal(m.planOrder['m2|2026-12-21'],9);
+m=merge(done,{...done,status:'Planned',stage:'To do',progress:0},done);assert.equal(m.status,'Done');
+const reopened={...done,status:'Planned',stage:'To do',progress:0,reopenHistory:[{id:'r1',by:'m3',at:'2026-12-23T03:00:00Z',completionId:'c1',stage:'To do'}]};
+m=merge(done,reopened,{...done,priority:'High'});assert.equal(m.status,'Planned');assert.equal(m.priority,'High');assert.equal(m.completionHistory.length,1);
+m=merge(done,{...done,priority:'High'},reopened);assert.equal(m.status,'Planned');
+m=merge(done,{...done,completion:{...e,seen:true,ackBy:['m3']}},{...done,completion:{...e,ackBy:['m2']}});assert.equal(m.completion.seen,true);assert.deepEqual([...m.completion.ackBy].sort(),['m2','m3']);
+const e2={...e,id:'c2',at:'2026-12-23T04:00:00Z'};m=merge(base,done,{...done,completion:e2,completionHistory:[e2]});assert.equal(m.completion.id,'c2');assert.equal(m.completionHistory.length,2);
+ctx.b=base;ctx.l={...base,title:'local'};ctx.r={...done,title:'remote'};m=run('(()=>{const conflicts=[];return {a:cloudMergeActivity(b,l,r,conflicts),conflicts}})()');assert.equal(m.a.title,'remote');assert.equal(m.a.status,'Done');assert.equal(m.conflicts.length,1);
+const ws=a=>({activities:[a],members:[],customers:[],notes:[],sprints:[],activeUserId:'m1',isSample:false});
+ctx.bw=ws(base);ctx.lw=ws({...base,priority:'Low'});ctx.rw=ws(done);
+vm.runInContext('let data=lw; cloudReady=true;cloudRevision=322;cloudBase=bw;function cloudSetData(x){data=x} function cloudRead(){return Promise.resolve({revision:323,payload:rw})}',ctx);
+let writes=0;ctx.rpc=async()=>++writes===1?{error:{message:'ORBIT_REVISION_CONFLICT'}}:{data:324,error:null};run('cloudClient={rpc}');
+(async()=>{
+ await run('cloudWrite()');assert.equal(writes,2);assert.equal(run('data.activities[0].status'),'Done');assert.equal(run('data.activities[0].priority'),'Low');assert.equal(run('cloudRevision'),324);
+ let calls=0;ctx.rpc=async()=>{calls++;return {error:{message:'network unavailable'}}};run('cloudClient={rpc};data.activities[0].title="edit"');
+ assert.equal(await run('cloudWrite()'),false);assert.equal(calls,1);assert.equal(await run('cloudWrite()'),false);assert.equal(calls,1);
+ assert(ctx.localStorage.getItem('orbit_v3_pending_sync'));
+ assert.equal(await run('cloudWrite(true)'),false);assert.equal(calls,2);
+ // Conflicting title edits retain remote completion + original local draft.
+ ctx.rpc=async()=>({error:{message:'ORBIT_REVISION_CONFLICT'}});
+ ctx.rw=ws({...done,title:'Remote title'});
+ run('cloudClient={rpc};data=lw;data.activities[0].title="Local title";cloudBase=bw;cloudRevision=322;cloudRetryAfter=0');
+ let rebaseWrites=0;ctx.rpc=async()=>++rebaseWrites===1?{error:{message:'ORBIT_REVISION_CONFLICT'}}:{data:324,error:null};run('cloudClient={rpc}');
+ await run('cloudWrite()');assert.equal(run('data.activities[0].status'),'Done');assert.equal(run('data.activities[0].title'),'Remote title');assert(run('cloudConflictDrafts().some(d=>d.workspace.activities[0].title==="Local title")'));
+ // The UI's daily candidate filter excludes closed work even if a saved priority rank exists.
+ const qctx=vm.createContext({data:{activities:[done,base]},pulseEligible:()=>true});
+ vm.runInContext(take('function pulseOpen(','function pulseNaturalCompare('),qctx);
+ assert.equal(vm.runInContext("pulseCandidates('m1','2026-12-23').length",qctx),1);assert.equal(vm.runInContext("pulseCandidates('m1','2026-12-23').some(a=>a.status==='Done')",qctx),false);
+ console.log('PASS completion merge, saved ordering, explicit reopen, audit/acknowledgement union, conflict draft, retry backoff, cloud revision recovery and queue exclusion');
+})().catch(e=>{console.error(e);process.exitCode=1});
