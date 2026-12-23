@@ -17,6 +17,7 @@ window.calls=[];window.supabase={createClient:()=>({auth:{getUser:async()=>({dat
  if(n==='orbit_shared_ui_lease_v2'&&a.p_subsidiary===active)return {data:{revision:rev,locked:false,acquired:true,lease_seconds:90}};
  if(n==='orbit_team_roster')return {data:roster};if(n==='orbit_valid_harvest_credits'||n==='orbit_activity_feed')return {data:[]};
  if(n==='orbit_capacity_baseline')return {data:{days:30,points:20,recovery:0,revision:0}};
+ if(n==='orbit_shared_capacity_v3'&&a.p_subsidiary===active)return {data:{subsidiary_id:active,days:30,points:20,recovery:0,revision:0}};
  if(n==='orbit_cookie_refresh')return {data:null};
  return {error:{message:'Unexpected RPC '+n}};
  },from:t=>{window.calls.push(['from:'+t]);const q={select:()=>q,eq:()=>q,order:()=>q,range:()=>q,single:async()=>({data:t==='orbit_allowed_emails'?{member_slot:1,role:'admin',is_active:true}:{payload:base,revision:1}}),maybeSingle:async()=>({data:{organisation_name:'NexPipo',workspace_name:'ORBIT'}}),then:resolve=>resolve({data:[]})};return q}
@@ -32,8 +33,8 @@ try{for(const viewport of [{width:1280,height:800},{width:375,height:812}]){
  assert.deepEqual(await page.locator('#mobileNav button').allTextContents(),legacyNav);assert.deepEqual(await page.locator('#sidebarNav .nav-button').allTextContents(),legacySidebar);
  assert.equal(await page.locator('#orbitWorkspaceSelector').inputValue(),active);
  assert.equal(await page.getByText('NexPipo fixture task',{exact:true}).count(),0);
- const calls=await page.evaluate(()=>window.calls);assert(!calls.some(c=>c[0].startsWith('from:')||(!c[0].startsWith('orbit_shared_ui_')&&c[0]!=='orbit_workspace_directory_v1')),JSON.stringify(calls));
- assert(calls.filter(c=>c[0].startsWith('orbit_shared_ui_')).every(c=>c[1]===active));
+ const calls=await page.evaluate(()=>window.calls);assert(!calls.some(c=>c[0].startsWith('from:')||(!c[0].startsWith('orbit_shared_ui_')&&!['orbit_workspace_directory_v1','orbit_shared_capacity_v3'].includes(c[0]))),JSON.stringify(calls));
+ assert(calls.filter(c=>c[0].startsWith('orbit_shared_ui_')||c[0]==='orbit_shared_capacity_v3').every(c=>c[1]===active));
  await page.locator('#orbitHeaderCreate').click();await page.locator('#activeForm').waitFor();await page.locator('#f_title').fill('New shared fixture');await page.locator('#activeForm button[type=submit]').click();await page.waitForFunction(()=>window.calls.some(c=>c[0]==='orbit_shared_ui_write_v2'));
  await page.waitForFunction(()=>document.querySelector('#orbitCloudTopStatus')?.textContent.includes('Cloud saved'));
  const max=await page.evaluate(()=>document.documentElement.scrollWidth);assert(max<=viewport.width+1,'horizontal overflow '+max);

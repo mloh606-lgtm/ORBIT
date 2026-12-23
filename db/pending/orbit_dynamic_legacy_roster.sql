@@ -1,6 +1,9 @@
 -- Expand the existing NexPipo roster without altering any current records or privileges.
+-- Validate replacement constraints before removing the fixed-slot checks.
+ALTER TABLE public.orbit_allowed_emails ADD CONSTRAINT orbit_allowed_emails_member_slot_positive CHECK (member_slot > 0);
+ALTER TABLE public.orbit_intray ADD CONSTRAINT orbit_intray_assigned_slot_positive CHECK (assigned_slot > 0);
 ALTER TABLE public.orbit_allowed_emails DROP CONSTRAINT orbit_allowed_emails_member_slot_check;
-ALTER TABLE public.orbit_allowed_emails ADD CONSTRAINT orbit_allowed_emails_member_slot_check CHECK (member_slot > 0);
+ALTER TABLE public.orbit_intray DROP CONSTRAINT orbit_intray_assigned_slot_check;
 CREATE OR REPLACE FUNCTION orbit_private.validate_workspace_payload(p jsonb)
  RETURNS void
  LANGUAGE plpgsql
@@ -19,7 +22,7 @@ begin
      if exists(select 1 from jsonb_array_elements(p->k) a group by a->>'id' having count(*)>1) then raise exception 'Duplicate record ID in %',k; end if;
    end if;
  end loop;
- if jsonb_array_length(p->'members') NOT BETWEEN 1 AND 32767 then raise exception 'Invalid member roster'; end if;
+ if jsonb_array_length(p->'members') NOT BETWEEN 1 AND 32767 or exists(select 1 from jsonb_array_elements(p->'members') m where m->>'id' !~ '^m[1-9][0-9]{0,4}$' or (substring(m->>'id' from 2))::integer > 32767) then raise exception 'Invalid member roster'; end if;
  for v in select value from jsonb_array_elements(p->'activities') loop
    if coalesce(v->>'date','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then raise exception 'Invalid activity date'; end if;
    perform (v->>'date')::date;
@@ -106,7 +109,7 @@ begin
  if p_action='complete_routing' then
  if t.status<>'In-tray' or n<>1 then raise exception 'Request is not eligible for completion'; end if;
  select v into a from jsonb_array_elements(w.payload->'activities') v where v->>'sourceIntrayId'=p_id::text or v->>'id'='tray_'||p_id::text;
- if coalesce(a->>'ownerId','') !~ '^m[1-9][0-9]{0,4} then raise exception 'Linked activity has no valid lead'; end if;
+ if coalesce(a->>'ownerId','') !~ '^m[1-9][0-9]{0,4}$' then raise exception 'Linked activity has no valid lead'; end if;
  lead_slot=substring(a->>'ownerId' from 2)::integer;
  if not exists(select 1 from public.orbit_allowed_emails where member_slot=lead_slot and is_active) then raise exception 'Linked activity lead is inactive'; end if;
  update public.orbit_intray set status='Organised',category='General work',assigned_slot=lead_slot,organised_at=now(),updated_at=now() where id=p_id returning * into next_t;
@@ -119,20 +122,6 @@ begin
  return 'Reconciliation recorded';
 end;
 $function$;
- then raise exception 'Linked activity has no valid lead'; end if;
- lead_slot=substring(a->>'ownerId' from 2)::integer;
- if not exists(select 1 from public.orbit_allowed_emails where member_slot=lead_slot and is_active) then raise exception 'Linked activity lead is inactive'; end if;
- update public.orbit_intray set status='Organised',category='General work',assigned_slot=lead_slot,organised_at=now(),updated_at=now() where id=p_id returning * into next_t;
- elsif p_action='reopen_request' then
- if t.status<>'Organised' or n<>0 then raise exception 'Request is not eligible for reopening'; end if;
- update public.orbit_intray set status='In-tray',category='Uncategorised',assigned_slot=null,organised_at=null,updated_at=now() where id=p_id returning * into next_t;
- else raise exception 'Unknown reconciliation action';
- end if;
- insert into orbit_private.reconciliation_log(request_id,action,reason,actor,before_state,after_state) values(p_id,p_action,btrim(p_reason),auth.uid(),to_jsonb(t),to_jsonb(next_t));
- return 'Reconciliation recorded';
-end;
-$function$;
-
 CREATE OR REPLACE FUNCTION public.orbit_manage_member(p_email text, p_member_slot smallint, p_role text, p_display_name text, p_is_active boolean)
  RETURNS void
  LANGUAGE plpgsql
@@ -185,7 +174,7 @@ BEGIN
  mid:='m'||p_member_slot;
  IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(w.payload->'members') x WHERE x->>'id'=mid) THEN
    colour:=(ARRAY['#7762D9','#E8954F','#26A99B','#DE6C95','#4E8DD7','#997257','#527B72','#8D6EA0'])[(p_member_slot-1)%8+1];
-   UPDATE public.orbit_workspace SET payload=jsonb_set(w.payload,'{members}',w.payload->'members'||jsonb_build_array(jsonb_build_object('id',mid,'name',btrim(p_display_name),'color',colour))),revision=w.revision+1 WHERE id='main';
+   PERFORM public.orbit_write_workspace(w.revision,jsonb_set(w.payload,'{members}',w.payload->'members'||jsonb_build_array(jsonb_build_object('id',mid,'name',btrim(p_display_name),'color',colour))));
  END IF;
  IF NOT EXISTS (SELECT 1 FROM public.orbit_allowed_emails WHERE role='admin' AND is_active) THEN
    RAISE EXCEPTION 'At least one active administrator is required';
@@ -202,6 +191,63 @@ BEGIN
  END IF;
  RETURN NEW;
 END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.orbit_recovery_manage(p_action text DEFAULT 'list'::text, p_count integer DEFAULT NULL::integer, p_days integer DEFAULT NULL::integer, p_revision bigint DEFAULT NULL::bigint, p_expected bigint DEFAULT NULL::bigint, p_confirm text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare w public.orbit_workspace%rowtype; target jsonb; n bigint; result jsonb; cutoff bigint;
+begin
+ if auth.uid() is null or not exists(select 1 from public.orbit_allowed_emails where email=lower(auth.jwt()->>'email') and is_active and role='admin') then raise exception 'ORBIT_ADMIN_REQUIRED' using errcode='42501'; end if;
+ if p_action='settings' then
+ if p_count is null or p_days is null or p_count not in (10,25,50,100) or p_days not in (7,30,90) then raise exception 'Invalid retention limits'; end if;
+ update orbit_private.recovery_settings set max_revisions=p_count,max_days=p_days,updated_at=now(),updated_by=auth.uid() where id=true;
+ insert into orbit_private.security_events(actor_id,event_type,subject_key,after_state) values(auth.uid(),'recovery.settings','main',jsonb_build_object('max_revisions',p_count,'max_days',p_days));
+ elsif p_action='export' then
+ insert into orbit_private.security_events(actor_id,event_type,subject_key) values(auth.uid(),'recovery.export','main');
+ return jsonb_build_object('format','ORBIT recovery history v1','exported_at',now(),'snapshots',coalesce((select jsonb_agg(to_jsonb(h) order by revision desc) from orbit_private.workspace_history h where workspace_id='main'),'[]'::jsonb));
+ elsif p_action in ('prune','clear') then
+ if p_confirm is distinct from 'DELETE HISTORY' then raise exception 'Confirmation required'; end if;
+ select * into w from public.orbit_workspace where id='main' for update;
+ if not found or w.revision is distinct from p_expected then raise exception 'Workspace changed; refresh and export again'; end if;
+ if p_action='prune' then n=orbit_private.prune_history(); else delete from orbit_private.workspace_history where workspace_id='main' and not protected; get diagnostics n=row_count; end if;
+ insert into orbit_private.security_events(actor_id,event_type,subject_key,after_state) values(auth.uid(),'recovery.'||p_action,'main',jsonb_build_object('deleted',n,'revision',p_expected));
+ return jsonb_build_object('deleted',n);
+ elsif p_action='checkpoint' then
+ if p_confirm is distinct from 'PROTECT CURRENT' then raise exception 'Confirmation required'; end if;
+ select * into w from public.orbit_workspace where id='main' for update;
+ if not found or w.revision is distinct from p_expected then raise exception 'Workspace changed; refresh before protecting'; end if;
+ if not exists(select 1 from orbit_private.workspace_history where workspace_id='main' and revision=w.revision and protected) and (select count(*) from orbit_private.workspace_history where workspace_id='main' and protected)>=3 then raise exception 'Protected checkpoint limit reached'; end if;
+ insert into orbit_private.workspace_history(workspace_id,revision,payload,actor,protected) values(w.id,w.revision,w.payload,w.updated_by,true) on conflict(workspace_id,revision) do update set protected=true;
+ insert into orbit_private.security_events(actor_id,event_type,subject_key,after_state) values(auth.uid(),'recovery.checkpoint','main',jsonb_build_object('revision',w.revision));
+ return jsonb_build_object('protected_revision',w.revision);
+ elsif p_action in ('restore','preview') then
+ if p_action='restore' and (p_confirm is distinct from 'RESTORE '||p_revision::text or p_revision is null) then raise exception 'Confirmation required'; end if;
+ select * into w from public.orbit_workspace where id='main' for update;
+ if not found or w.revision is distinct from p_expected then raise exception 'Workspace changed; refresh before restoring'; end if;
+ select payload into target from orbit_private.workspace_history where workspace_id='main' and revision=p_revision;
+ if not found then raise exception 'Snapshot unavailable'; end if;
+ if jsonb_typeof(target) is distinct from 'object' or jsonb_typeof(target->'activities') is distinct from 'array' or jsonb_typeof(target->'members') is distinct from 'array' or jsonb_typeof(target->'customers') is distinct from 'array' or jsonb_typeof(target->'notes') is distinct from 'array' then raise exception 'Invalid recovery payload'; end if;
+ perform orbit_private.validate_workspace_payload(target);
+ -- Restore operational collections only; existing member identities remain durable.
+ target:=jsonb_set(target,'{members}',w.payload->'members');
+ if exists(select 1 from public.orbit_intray t where t.status='Organised' and exists(select 1 from jsonb_array_elements(w.payload->'activities') a where a->>'sourceIntrayId'=t.id::text or a->>'id'='tray_'||t.id::text) and not exists(select 1 from jsonb_array_elements(target->'activities') a where a->>'sourceIntrayId'=t.id::text or a->>'id'='tray_'||t.id::text)) then raise exception 'Restore would break organised In-tray links; reconciliation required'; end if;
+ if exists(select 1 from public.orbit_workpack_links l where exists(select 1 from jsonb_array_elements(w.payload->'activities') a where a->>'id'=l.activity_id) and not exists(select 1 from jsonb_array_elements(target->'activities') a where a->>'id'=l.activity_id)) then raise exception 'Restore would break document links; reconciliation required'; end if;
+ if p_action='preview' then
+ return jsonb_build_object('current_revision',w.revision,'target_revision',p_revision,'activities_before',jsonb_array_length(w.payload->'activities'),'activities_after',jsonb_array_length(target->'activities'),'customers_before',jsonb_array_length(w.payload->'customers'),'customers_after',jsonb_array_length(target->'customers'),'notes_before',jsonb_array_length(w.payload->'notes'),'notes_after',jsonb_array_length(target->'notes'),'link_checks_passed',true);
+ end if;
+ insert into orbit_private.workspace_history(workspace_id,revision,payload,actor,protected) values(w.id,w.revision,w.payload,w.updated_by,true) on conflict(workspace_id,revision) do update set protected=true;
+ n=public.orbit_write_workspace(w.revision,target);
+ insert into orbit_private.security_events(actor_id,event_type,subject_key,after_state) values(auth.uid(),'recovery.restore','main',jsonb_build_object('restored_revision',p_revision,'new_revision',n,'safety_revision',w.revision));
+ return jsonb_build_object('restored_revision',p_revision,'new_revision',n,'safety_revision',w.revision);
+ elsif p_action<>'list' then raise exception 'Unknown recovery action';
+ end if;
+ select jsonb_build_object('max_revisions',s.max_revisions,'max_days',s.max_days,'current_revision',(select revision from public.orbit_workspace where id='main'),'snapshots',coalesce((select jsonb_agg(jsonb_build_object('revision',h.revision,'saved_at',h.saved_at,'protected',h.protected,'activities',jsonb_array_length(h.payload->'activities'),'customers',jsonb_array_length(h.payload->'customers')) order by h.revision desc) from orbit_private.workspace_history h where h.workspace_id='main'),'[]'::jsonb)) into result from orbit_private.recovery_settings s where id=true;
+ return result;
+end;
 $function$;
 
 -- Feature handshake: the client exposes expanded slots only when this migration exists.
