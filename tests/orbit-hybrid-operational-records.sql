@@ -1,0 +1,46 @@
+-- Run only after the migration has been approved/applied on a staging copy.
+BEGIN;
+DO $test$
+DECLARE legacy uuid; a uuid;b uuid; u uuid:=gen_random_uuid(); v uuid:=gen_random_uuid(); em text:='hybrid-'||u||'@example.invalid'; other text:='hybrid-'||v||'@example.invalid'; base jsonb; pa jsonb; pb jsonb; res jsonb; blocked boolean; prior bigint; original jsonb;
+BEGIN
+ SELECT id INTO STRICT legacy FROM orbit_tenant_internal.subsidiaries WHERE status='legacy';
+ SELECT revision,payload INTO STRICT prior,original FROM public.orbit_workspace WHERE id='main';
+ IF orbit_tenant_internal.assemble_operational_payload(legacy) IS DISTINCT FROM original THEN RAISE EXCEPTION 'NexPipo payload/order mismatch';END IF;
+ INSERT INTO orbit_tenant_internal.subsidiaries(name,status) VALUES('Hybrid test A '||u,'draft') RETURNING id INTO a;
+ INSERT INTO orbit_tenant_internal.subsidiaries(name,status) VALUES('Hybrid test B '||u,'draft') RETURNING id INTO b;
+ SELECT payload INTO STRICT base FROM orbit_tenant_internal.workspace_snapshots WHERE subsidiary_id=a;
+ pa:=jsonb_set(base,'{activities}','[{"id":"same","title":"A","planOrder":{"m1":3},"status":"done"},{"id":"other","title":"Second","planHistory":[{"date":"2026-12-01"}]}]'::jsonb)||'{"testArray":[null,1,"x"],"empty":[]}'::jsonb;
+ pb:=jsonb_set(base,'{activities}','[{"id":"same","title":"B","stage":"todo"}]'::jsonb);
+ UPDATE orbit_tenant_internal.workspace_snapshots SET payload=pa,revision=1 WHERE subsidiary_id=a;
+ UPDATE orbit_tenant_internal.workspace_snapshots SET payload=pb,revision=1 WHERE subsidiary_id=b;
+ IF orbit_tenant_internal.assemble_operational_payload(a) IS DISTINCT FROM pa OR orbit_tenant_internal.assemble_operational_payload(b) IS DISTINCT FROM pb THEN RAISE EXCEPTION 'Backfill/trigger reconstruction failed';END IF;
+ pa:=jsonb_set(pa,'{activities}',jsonb_build_array(pa->'activities'->1,pa->'activities'->0));
+ UPDATE orbit_tenant_internal.workspace_snapshots SET payload=pa,revision=2 WHERE subsidiary_id=a;
+ IF orbit_tenant_internal.assemble_operational_payload(a) IS DISTINCT FROM pa THEN RAISE EXCEPTION 'Reorder not preserved';END IF;
+ pa:=jsonb_set(pa-'testArray','{activities}',jsonb_build_array(pa->'activities'->1));
+ UPDATE orbit_tenant_internal.workspace_snapshots SET payload=pa,revision=3 WHERE subsidiary_id=a;
+ IF orbit_tenant_internal.assemble_operational_payload(a) IS DISTINCT FROM pa OR EXISTS(SELECT 1 FROM orbit_tenant_internal.operational_records WHERE subsidiary_id=a AND collection='testArray') THEN RAISE EXCEPTION 'Removal failed';END IF;
+ INSERT INTO orbit_tenant_internal.identities(email,display_name,auth_user_id) VALUES(em,'A Test',u),(other,'B Test',v);
+ INSERT INTO orbit_tenant_internal.memberships(subsidiary_id,email,persona,executive_role,active) VALUES(a,em,'admin','ceo',true),(b,other,'admin','coo',true);
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',u,'email',em,'role','authenticated')::text,true);
+ blocked:=false;BEGIN PERFORM public.orbit_workspace_snapshot_v1(a);EXCEPTION WHEN insufficient_privilege THEN blocked:=true;END;
+ IF NOT blocked THEN RAISE EXCEPTION 'Draft data exposed';END IF;
+ UPDATE orbit_tenant_internal.subsidiaries SET status='active' WHERE id IN(a,b);
+ UPDATE orbit_tenant_internal.workspace_snapshots SET activated_at=now() WHERE subsidiary_id IN(a,b);
+ res:=public.orbit_workspace_snapshot_v1(a);
+ IF res->'payload' IS DISTINCT FROM pa OR (res->>'revision')::int<>3 THEN RAISE EXCEPTION 'Scoped snapshot parity failed';END IF;
+ blocked:=false;BEGIN PERFORM public.orbit_workspace_snapshot_v1(b);EXCEPTION WHEN insufficient_privilege THEN blocked:=true;END;
+ IF NOT blocked THEN RAISE EXCEPTION 'Cross-subsidiary access';END IF;
+ res:=public.foreward_group_overview_v1();
+ IF jsonb_array_length(res->'subsidiaries')<>1 OR (res->>'total_activities')::int<>1 OR (res->>'open_activities')::int<>0 THEN RAISE EXCEPTION 'Group scope/metrics failure';END IF;
+ INSERT INTO orbit_tenant_internal.memberships(subsidiary_id,email,persona,executive_role,active) VALUES(b,em,'admin','coo',true);
+ res:=public.foreward_group_overview_v1();
+ IF jsonb_array_length(res->'subsidiaries')<>2 OR (res->>'total_activities')::int<>2 OR (res->>'open_activities')::int<>1 THEN RAISE EXCEPTION 'Group consolidation failure';END IF;
+ UPDATE orbit_tenant_internal.memberships SET active=false WHERE email=em AND subsidiary_id=b;
+ blocked:=false;BEGIN PERFORM public.orbit_workspace_snapshot_v1(b);EXCEPTION WHEN insufficient_privilege THEN blocked:=true;END;
+ IF NOT blocked THEN RAISE EXCEPTION 'Revoked access remains';END IF;
+ IF has_table_privilege('authenticated','orbit_tenant_internal.operational_records','SELECT') OR has_table_privilege('authenticated','orbit_tenant_internal.operational_records','INSERT') OR has_function_privilege('authenticated','orbit_tenant_internal.sync_operational_records(uuid,bigint,jsonb)','EXECUTE') OR has_function_privilege('anon','public.orbit_workspace_snapshot_v1(uuid)','EXECUTE') THEN RAISE EXCEPTION 'Direct access or sync bypass';END IF;
+ IF (SELECT revision FROM public.orbit_workspace WHERE id='main')<>prior OR (SELECT payload FROM public.orbit_workspace WHERE id='main') IS DISTINCT FROM original THEN RAISE EXCEPTION 'NexPipo changed';END IF;
+END $test$;
+ROLLBACK;
+SELECT 'PASS hybrid reconstruction, choreography, deletion, draft isolation, foreign IDs, group sums, revocation, no direct access, unchanged NexPipo' AS result;
