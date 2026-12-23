@@ -144,8 +144,8 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
  <button type="button" id="tenantRefresh">Refresh</button>
  </section>
  <section class="panel" data-settings="subsidiaries" hidden>
- <h2>Subsidiary setup</h2>
- <p class="muted small">Enter a subsidiary name and select Create draft. A draft cannot access any existing ORBIT records and cannot be opened as a workspace until data isolation is verified.</p>
+ <h2>PipoNex Group — subsidiary setup</h2>
+ <p class="muted small">NexPipo is the existing live workspace. PipoNex Ops and JEV are drafts. To add another subsidiary, enter its name and select Create draft. Drafts cannot be opened until data isolation is verified.</p>
  <form id="tenantCreate"><div class="grid"><div class="field"><label for="tenantName">Subsidiary name</label><input id="tenantName" required maxlength="100" disabled></div></div><div class="actions"><button type="submit" id="tenantCreateButton" class="primary" disabled>Create draft</button></div></form>
  <div class="tablewrap"><table><thead><tr><th>Subsidiary</th><th>Workspace status</th></tr></thead><tbody id="tenantRows"></tbody></table></div>
  </section>
@@ -160,7 +160,7 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
  <div class="field"><label for="tenantExecutive">Executive designation</label><select id="tenantExecutive" disabled><option value="">None</option><option value="ceo">CEO</option><option value="coo">COO</option></select></div>
  <div class="field"><label for="tenantActive">Planned access</label><select id="tenantActive" disabled><option value="true">Grant</option><option value="false">Revoke</option></select></div>
  </div><div class="actions"><button type="submit" id="tenantSave" class="primary" disabled>Save draft access</button></div></form>
- <p class="muted small">CEO and COO will use the same ORBIT and FOREWARD functions in each authorised subsidiary when its workspace is activated. Observer access cannot carry an executive designation.</p>
+ <p class="muted small">CEO and COO use the same ORBIT capabilities in each authorised subsidiary. FOREWARD remains a single PipoNex Group platform; its operational scope will follow authorised executive memberships once the subsidiary is activated. Observer access cannot carry an executive designation.</p>
  <div class="tablewrap"><table><thead><tr><th>Person</th><th>Subsidiary</th><th>Persona</th><th>Executive</th><th>Planned access</th><th>Action</th></tr></thead><tbody id="tenantMemberRows"></tbody></table></div>
  <p id="tenantFeedback" role="status" aria-live="polite" class="muted small"></p>
  </section>
