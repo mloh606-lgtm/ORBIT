@@ -39,5 +39,6 @@
     "system-health.html": "8e8bdf65480befa24182b2d8eb7656d365f886c5",
     "weekly-agenda.html": "adee7fd5326923890e738241debc3fad9748bede",
     "workspaces.html": "1251968d13f4665093bca57de9b5b0e842e6db9d"
-  }
+  },
+  "deployment_authorization": "Owner authorised one production build of ORBIT Harmony; runtime acceptance pending."
 }
