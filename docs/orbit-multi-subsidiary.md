@@ -34,3 +34,15 @@ The registry deliberately cannot activate subsidiaries and is not used for runti
 - Single PipoNex Group FOREWARD; until cutover its live totals are explicitly labelled NexPipo only.
 - No new executive or subsidiary membership granted without explicit instruction. Global administrative governance does not imply group-wide operational authority.
 - Full tenant isolation and authorised group consolidation remain release gates.
+
+## Phase 2A — read isolation and group overview (implemented)
+- New draft subsidiaries receive their own empty, private workspace snapshot at revision 0. No copy of NexPipo data and no direct client table grants. NexPipo remains the live legacy workspace.
+- `orbit_workspace_directory_v1()` returns only the caller's authorised live workspace IDs, names, personas and executive designations. Legacy permissions are read from the existing allowlist. New tenants require an active registry status, activation timestamp, explicit active membership and a matching bound Supabase Auth UUID and email.
+- `orbit_workspace_snapshot_v1(p_subsidiary)` reads only a specified authorised workspace; no implicit selection or fallback. `foreward_group_overview_v1()` returns per-company and total activity counts only for authorised CEO/COO administrators. The closed-status definition matches FOREWARD. The group overview performs its request when opened, not during startup.
+- PipoNex Ops and JEV remain inactive and empty. No identity bindings or operational memberships have been granted to them. Only the operator can enable the activation gates; do not activate until remaining modules are complete.
+- The snapshot API is read-only. Do not attach regular ORBIT writes to it yet: legacy writes, activity locks, documents, calendar, meetings, cookies, directions, history and recovery still use the existing single-tenant authorities. The existing FOREWARD detailed actions apply to NexPipo; the new group overview is aggregate-only.
+- Rollback-only SQL tests verify draft gating, same IDs in different workspace payloads, mixed memberships, group aggregation, rejected foreign/unknown workspace IDs, revocation, identity binding, no legacy fallback, authenticated role permissions and no direct/anonymous access. A frontend test checks on-demand loading and stale-session discard.
+
+## Next engineering gates
+- Port and test all existing write guards, per-subsidiary member slots and identity onboarding, edit leases, timeline, calendar, agendas, nudges, files and operational tables, plus scope-aware audit/recovery. The legacy read and write paths may only serve NexPipo. Do not add sister-company users to the legacy allowlist.
+- Route each app request through explicit workspace context, including cache, background tasks, mutations, and file access. Only then expose live switching or activate the new tenants. Group detailed interventions must carry the recipient subsidiary ID.
