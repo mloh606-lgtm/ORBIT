@@ -33,6 +33,8 @@ BEGIN
  IF NOT (r->>'resolved')::boolean THEN RAISE EXCEPTION 'Resolution failed'; END IF;
  r:=public.orbit_attention_v1(NULL,'overview');
  IF EXISTS(SELECT 1 FROM jsonb_array_elements(r->'records') q WHERE q->>'id'=rid::text) THEN RAISE EXCEPTION 'Resolved still unread'; END IF;
+ r:=public.orbit_attention_v1(NULL,'history');
+ IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(r->'records') q WHERE q->>'id'=rid::text AND q->>'attention_response'='Approved (rollback fixture)') THEN RAISE EXCEPTION 'Recipient history missing'; END IF;
 END $$;
 DO $$ DECLARE sid uuid:='4ebdda68-9486-42c4-9db3-1668b2784820'; rec uuid:=(current_setting('orbit.test_sender')::jsonb->>'sub')::uuid; r jsonb;
 BEGIN
@@ -43,6 +45,6 @@ END $$;
 RESET ROLE;
 SELECT set_config('request.jwt.claims',current_setting('orbit.test_sender'),true);
 SET LOCAL ROLE authenticated;
-DO $$ DECLARE r jsonb; BEGIN r:=public.orbit_attention_v1('e572a86b-aba4-422f-b404-2d28f30eb324','list'); IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(r->'records') q WHERE q->>'id'=current_setting('orbit.test_attention_id') AND q->>'attention_response'='Approved (rollback fixture)') THEN RAISE EXCEPTION 'Sender response missing'; END IF; END $$;
+DO $$ DECLARE r jsonb; BEGIN r:=public.orbit_attention_v1('e572a86b-aba4-422f-b404-2d28f30eb324','list'); IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(r->'records') q WHERE q->>'id'=current_setting('orbit.test_attention_id') AND q->>'attention_response'='Approved (rollback fixture)') THEN RAISE EXCEPTION 'Sender response missing'; END IF; r:=public.orbit_attention_v1(NULL,'history'); IF EXISTS(SELECT 1 FROM jsonb_array_elements(r->'records') q WHERE q->>'id'=current_setting('orbit.test_attention_id')) THEN RAISE EXCEPTION 'Recipient history leaked to sender'; END IF; END $$;
 RESET ROLE;
 ROLLBACK;
