@@ -136,7 +136,7 @@ CREATE OR REPLACE FUNCTION public.orbit_executive_nudge(p_activity text, p_kind 
 AS $function$
 declare w public.orbit_workspace%rowtype; a jsonb; idx integer; slot integer; recipient text; n jsonb; nid text; stamp timestamptz:=now();
 begin
-select member_slot into slot from public.orbit_allowed_emails where email=lower(auth.jwt()->>'email') and is_active and role='admin' and orbit_tenant_internal.has_assigned_authority((SELECT id FROM orbit_tenant_internal.subsidiaries WHERE status='legacy'),'executive_nudge');
+select member_slot into slot from public.orbit_allowed_emails where email=lower(auth.jwt()->>'email') and is_active and orbit_tenant_internal.has_assigned_authority((SELECT id FROM orbit_tenant_internal.subsidiaries WHERE status='legacy'),'executive_nudge');
 if auth.uid() is null or slot is null then raise exception 'Assigned Nudge authority required' using errcode='42501'; end if;
 if p_kind is null or p_kind not in ('Update','Verify','Focus') or length(btrim(coalesce(p_message,''))) not between 1 and 2000 then raise exception 'Invalid nudge'; end if;
 select * into w from public.orbit_workspace where id='main' for update;
@@ -158,9 +158,9 @@ CREATE OR REPLACE FUNCTION public.orbit_executive_nudge_v2(p_activity text, p_ki
  SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-declare w public.orbit_workspace%rowtype; a jsonb; idx integer; slot integer; executive text; pending boolean; recent boolean; recipient text; n jsonb; nid text; stamp timestamptz:=now();
+declare w public.orbit_workspace%rowtype; a jsonb; idx integer; slot integer; pending boolean; recent boolean; recipient text; n jsonb; nid text; stamp timestamptz:=now();
 begin
-select member_slot, executive_role into slot, executive from public.orbit_allowed_emails where email=lower(auth.jwt()->>'email') and is_active and role='admin' and orbit_tenant_internal.has_assigned_authority((SELECT id FROM orbit_tenant_internal.subsidiaries WHERE status='legacy'),'executive_nudge');
+select member_slot into slot from public.orbit_allowed_emails where email=lower(auth.jwt()->>'email') and is_active and orbit_tenant_internal.has_assigned_authority((SELECT id FROM orbit_tenant_internal.subsidiaries WHERE status='legacy'),'executive_nudge');
 if auth.uid() is null or slot is null then raise exception 'Assigned Nudge authority required' using errcode='42501'; end if;
 if p_kind is null or p_kind not in ('Update','Verify','Focus') or length(btrim(coalesce(p_message,''))) not between 1 and 2000 then raise exception 'Invalid nudge'; end if;
 if p_mode is null or p_mode not in ('standard','custom','ceo_override','override') then raise exception 'Invalid nudge mode'; end if;
