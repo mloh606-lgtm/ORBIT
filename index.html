@@ -1560,7 +1560,7 @@ function openScopedPanel(panel){
  if(cloudWriting||(cloudReady&&!cloudMatchesBase(data,cloudBase))){orbitActionAlert('Please finish cloud sync before switching applications.');return}
  if(document.getElementById('activeForm')&&!confirm('Discard unsaved changes and open the register?'))return;
  if(panel==='settings'){location.assign('./admin.html?section=subsidiaries');return}
- const scope={...selectedScope},epoch=cloudAuthEpoch;
+ const scope={...selectedScope,unifiedIntrayReady:panel==='intray'},epoch=cloudAuthEpoch;
  const authorized=()=>cloudReady&&cloudAuthEpoch===epoch&&selectedScope?.subsidiary_id===scope.subsidiary_id;
  const operations=['intray','recovery'].includes(panel);
  if(operations?!window.ORBIT_SCOPED_REGISTERS.close():!window.ORBIT_WORKSPACE_OPERATIONS.close())return;
@@ -1572,6 +1572,7 @@ function syncScopeLinks(){
  if(!cloudReady)return;
  const sid=selectedScope.subsidiary_id, executive=selectedScope.persona==='admin'&&['ceo','coo'].includes(selectedScope.executive_role);
  for(const a of document.querySelectorAll('a[href*="foreward.html"]')){a.href=window.ORBIT_APP_NAV.foreward(sid,executive);a.hidden=!scopeDirectory.some(x=>x.persona==='admin'&&['ceo','coo'].includes(x.executive_role));}
+ for(const a of document.querySelectorAll('a[href="./orbit-intray.html"]')){a.href=scopeUrl(sid,'intray');a.dataset.scopePanel='intray';}
  if(scoped()){
   for(const a of document.querySelectorAll('a[href="./horizon.html"]')){a.href=scopeUrl(sid,'projects');a.dataset.scopePanel='projects';}
   for(const a of document.querySelectorAll('a[href="./weekly-agenda.html"]')){a.href=scopeUrl(sid,'meetingAgenda');a.dataset.scopePanel='meetingAgenda';}
@@ -1854,7 +1855,7 @@ async function cloudOpen(){
     if(scoped()){document.body.dataset.orbitScoped='true';if(requestedScope!==selectedScope.subsidiary_id)history.replaceState(history.state,'','./index.html?subsidiary='+encodeURIComponent(selectedScope.subsidiary_id))}else delete document.body.dataset.orbitScoped;
     if(scoped())window.ORBIT_ORGANISATION?.hydrate({organisation_name:selectedScope.name,workspace_name:'ORBIT'});else window.ORBIT_ORGANISATION?.load(cloudClient,true);cloudReady=true;document.body.classList.add('orbit-ready');document.getElementById('cloudAuthRoot').hidden=true;
     cloudSetData(cloudBase);state.pulsePerson=data.activeUserId;state.teamFilter=data.activeUserId;state.view='pulse';render();cloudStatusSet(cloudSavedText());if(!scoped())window.ORBIT_GOOGLE?.connect(cloudClient,()=>cloudIsAdmin,()=>data.customers||[]);
-    const panel=new URLSearchParams(location.search).get('panel');if(scoped()&&['privateFiles','meetingAgenda','projects','settings','intray','recovery'].includes(panel)){history.replaceState(history.state,'',scopeUrl(selectedScope.subsidiary_id));openScopedPanel(panel)}
+    const panel=new URLSearchParams(location.search).get('panel');if(panel==='intray'||(scoped()&&['privateFiles','meetingAgenda','projects','settings','recovery'].includes(panel))){history.replaceState(history.state,'',scopeUrl(selectedScope.subsidiary_id));openScopedPanel(panel)}
     activityInboxRefresh(true);clearInterval(cloudSyncTimer);cloudSyncTimer=setInterval(cloudRefresh,15000);if(!scoped()){window.orbitCookieRefreshAt=Date.now();cloudCookieLoading=true;cloudBoundRequest(cloudClient.rpc('orbit_cookie_refresh')).then(r=>{if(r.error)console.warn('Cookie ledger refresh',r.error.message)}).finally(()=>{cloudCookieLoading=false})}
     // Do not automatically upload V2's local records; import only on user request.
   }catch(err){
@@ -1903,7 +1904,7 @@ document.getElementById('orbitWorkspaceSelector').addEventListener('change',e=>{
  if(cloudWriting||(cloudReady&&!cloudMatchesBase(data,cloudBase))||(document.getElementById('activeForm')&&!confirm('Discard unsaved changes and switch workspace?'))){e.target.value=selectedScope.subsidiary_id;return}
  location.assign('./index.html?subsidiary='+encodeURIComponent(sid));
 });
-document.addEventListener('click',e=>{const el=e.target.closest('[data-scope-panel],#orbitOpenAgenda');if(scoped()&&el){e.preventDefault();e.stopImmediatePropagation();openScopedPanel(el.dataset.scopePanel||'meetingAgenda')}} ,true);
+document.addEventListener('click',e=>{const el=e.target.closest('[data-scope-panel],#orbitOpenAgenda');if(el&&(scoped()||el.dataset.scopePanel==='intray')){e.preventDefault();e.stopImmediatePropagation();openScopedPanel(el.dataset.scopePanel||'meetingAgenda')}} ,true);
 document.addEventListener('click',e=>{if(e.target.closest('[data-scope-unavailable]')){e.preventDefault();orbitActionAlert('This module is not yet available for this subsidiary.')}});
 data=load();render();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cloudReady){if(orbitEditLease&&document.getElementById('activeForm')?.dataset.orbitEditActivity===orbitEditLease.id)orbitEditRenew(orbitEditLease);cloudRefresh()}});window.addEventListener('online',()=>{if(cloudReady){cloudRefreshAfter=0;cloudSessionRetryAfter=0;cloudRefresh()}});
