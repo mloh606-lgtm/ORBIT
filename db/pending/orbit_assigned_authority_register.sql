@@ -73,3 +73,96 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
  );
 $$;
 REVOKE ALL ON FUNCTION orbit_tenant_internal.has_assigned_authority(uuid,text) FROM PUBLIC,anon,authenticated;
+
+-- Legacy account protection: staged, not installed. Existing member provisioning retained.
+CREATE OR REPLACE FUNCTION public.orbit_manage_member(p_email text, p_member_slot smallint, p_role text, p_display_name text, p_is_active boolean)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE normalized_email text; caller_email text; target public.orbit_allowed_emails%rowtype; caller_is_super boolean; w public.orbit_workspace%rowtype; mid text; colour text;
+BEGIN
+ lock table public.orbit_allowed_emails in share row exclusive mode;
+ caller_email:=lower(auth.jwt()->>'email');
+ IF auth.uid() IS NULL OR NOT EXISTS (
+  SELECT 1 FROM public.orbit_allowed_emails a
+  WHERE a.email=caller_email AND a.is_active AND a.role='admin'
+ ) THEN RAISE EXCEPTION 'ORBIT_ADMIN_REQUIRED' USING errcode='42501'; END IF;
+ normalized_email:=lower(btrim(coalesce(p_email,'')));
+ IF length(normalized_email)>254 OR normalized_email !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$' THEN
+   RAISE EXCEPTION 'Enter a valid email address';
+ END IF;
+ IF p_member_slot IS NULL OR p_member_slot < 1 THEN
+   RAISE EXCEPTION 'Member slot must be positive';
+ END IF;
+ IF p_role IS NULL OR p_role NOT IN ('admin','member','observer','lead','pm') THEN
+   RAISE EXCEPTION 'Select a valid persona';
+ END IF;
+ IF p_is_active IS NULL THEN RAISE EXCEPTION 'Member status is required'; END IF;
+ IF length(btrim(coalesce(p_display_name,''))) NOT BETWEEN 1 AND 80 THEN
+   RAISE EXCEPTION 'Name must have 1 to 80 characters';
+ END IF;
+ IF normalized_email=caller_email AND (p_role<>'admin' OR NOT p_is_active) THEN
+   RAISE EXCEPTION 'You cannot revoke your own administrator access';
+ END IF;
+ SELECT * INTO target FROM public.orbit_allowed_emails a WHERE a.email=normalized_email;
+ caller_is_super:=coalesce(orbit_tenant_internal.registry('list','{}')->>'can_manage','false')='true';
+ IF EXISTS(SELECT 1 FROM orbit_tenant_internal.super_admins WHERE email=normalized_email)
+ AND (p_role<>'admin' OR NOT p_is_active OR target.member_slot IS DISTINCT FROM p_member_slot) THEN
+ RAISE EXCEPTION 'Super Admin access and slot are protected' USING errcode='42501'; END IF;
+ IF NOT caller_is_super AND EXISTS(SELECT 1 FROM orbit_tenant_internal.assigned_authority g JOIN orbit_tenant_internal.subsidiaries s ON s.id=g.subsidiary_id WHERE s.status='legacy' AND g.email=normalized_email)
+ AND (target.role IS DISTINCT FROM p_role OR target.is_active IS DISTINCT FROM p_is_active OR target.member_slot IS DISTINCT FROM p_member_slot) THEN
+ RAISE EXCEPTION 'Super Admin required to change authority holder access' USING errcode='42501'; END IF;
+ IF EXISTS(
+   SELECT 1 FROM public.orbit_allowed_emails a
+   WHERE a.member_slot=p_member_slot AND a.email<>normalized_email
+ ) THEN RAISE EXCEPTION 'That colour slot is already occupied'; END IF;
+ INSERT INTO public.orbit_allowed_emails AS a(email,member_slot,role,display_name,is_active)
+ VALUES(normalized_email,p_member_slot,p_role,btrim(p_display_name),p_is_active)
+ ON CONFLICT(email) DO UPDATE
+ SET member_slot=excluded.member_slot,role=excluded.role,
+     display_name=excluded.display_name,is_active=excluded.is_active;
+ -- Provision the corresponding durable member record before allowing the slot to sign in.
+ SELECT * INTO w FROM public.orbit_workspace WHERE id='main' FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Workspace unavailable'; END IF;
+ mid:='m'||p_member_slot;
+ IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(w.payload->'members') x WHERE x->>'id'=mid) THEN
+   colour:=(ARRAY['#7762D9','#E8954F','#26A99B','#DE6C95','#4E8DD7','#997257','#527B72','#8D6EA0'])[(p_member_slot-1)%8+1];
+   PERFORM public.orbit_write_workspace(w.revision,jsonb_set(w.payload,'{members}',w.payload->'members'||jsonb_build_array(jsonb_build_object('id',mid,'name',btrim(p_display_name),'color',colour))));
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM public.orbit_allowed_emails WHERE role='admin' AND is_active) THEN
+   RAISE EXCEPTION 'At least one active administrator is required';
+ END IF;
+END $function$
+;
+CREATE OR REPLACE FUNCTION public.orbit_remove_member(p_email text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE normalized_email text;
+BEGIN
+ lock table public.orbit_allowed_emails in share row exclusive mode;
+ IF auth.uid() IS NULL OR NOT EXISTS (
+  SELECT 1 FROM public.orbit_allowed_emails a
+  WHERE a.email=lower(auth.jwt()->>'email') AND a.is_active AND a.role='admin'
+ ) THEN RAISE EXCEPTION 'ORBIT_ADMIN_REQUIRED' USING errcode='42501'; END IF;
+ normalized_email:=lower(btrim(coalesce(p_email,'')));
+ IF normalized_email=lower(auth.jwt()->>'email') THEN
+   RAISE EXCEPTION 'You cannot remove yourself';
+ END IF;
+ IF EXISTS(SELECT 1 FROM orbit_tenant_internal.super_admins WHERE email=normalized_email) THEN
+ RAISE EXCEPTION 'Super Admin account cannot be removed here' USING errcode='42501'; END IF;
+ IF EXISTS(SELECT 1 FROM orbit_tenant_internal.assigned_authority g JOIN orbit_tenant_internal.subsidiaries s ON s.id=g.subsidiary_id WHERE s.status='legacy' AND g.email=normalized_email)
+ AND coalesce(orbit_tenant_internal.registry('list','{}')->>'can_manage','false')<>'true' THEN
+ RAISE EXCEPTION 'Super Admin required to remove authority holder' USING errcode='42501'; END IF;
+ DELETE FROM public.orbit_allowed_emails WHERE email=normalized_email;
+ IF NOT EXISTS (SELECT 1 FROM public.orbit_allowed_emails WHERE role='admin' AND is_active) THEN
+   RAISE EXCEPTION 'At least one active administrator is required';
+ END IF;
+END $function$
+;
+-- Retire designation mutation endpoint at coordinated cutover.
+REVOKE EXECUTE ON FUNCTION public.orbit_set_executive_role(smallint,text) FROM PUBLIC,anon,authenticated;
