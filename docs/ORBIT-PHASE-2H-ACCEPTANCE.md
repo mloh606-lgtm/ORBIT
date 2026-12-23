@@ -38,3 +38,7 @@ Browser test attempted locally using the repository's Playwright fixture: `/usr/
 2. Complete role/identity scope testing, staging file operations and final security/advisor review. Confirm required feature parity and existing NexPipo operation.
 3. Obtain Meng's explicit Cloudflare approval; confirm exact release hashes and an approved rollback route.
 4. Deploy once, validate NexPipo, and activate one subsidiary at a time after separate clearance and verification. No Google Calendar sync for new subsidiaries unless separately requested.
+
+## Follow-up security audit
+
+See [database boundary closure and staging runbook](ORBIT-PHASE-2H-SECURITY-AND-STAGING.md) for the 33 function and 22 direct-table checks, index migration, and prepared executable browser/file gates.
