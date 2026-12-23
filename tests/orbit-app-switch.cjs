@@ -27,11 +27,11 @@ for(const file of ['index.html','foreward.html','workspaces.html']){
  assert(html.includes("addEventListener('pageshow'"),file+' BFCache account revalidation');
 }
 const work=read('workspaces.html'),fw=read('foreward.html'),index=read('index.html');
-assert(work.includes("r.subsidiary_id")||work.includes("result.subsidiary_id!==id"));
-assert(work.includes('keepScopeInUrl(current)')&&work.includes('allowed.some(canExecute)'));
+assert(work.includes("allowed.find(a=>a.subsidiary_id===requested)"));
+assert(work.includes('location.replace(target(a))')&&work.includes('allowed.some(canExecute)'));
 assert(work.includes('Requested workspace is not authorised')&&work.includes('if(token!==epoch)return'));
 assert(index.includes('Please finish cloud sync before switching applications.'));
-assert(work.includes('Wait for the current save or upload before switching applications.'));
+assert(read('orbit-scoped-registers.js').includes('Wait for the current save or upload.'));
 assert(fw.includes('Wait for the current action to finish before switching.'));
 assert(fw.includes("item.status==='legacy'?'./index.html'"));
 assert(fw.includes('requestedExecutiveScope(s.group.subsidiaries)'));
