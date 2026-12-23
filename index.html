@@ -617,6 +617,19 @@ body{-webkit-font-smoothing:antialiased}
 .btn:focus-visible,#orbitWorkspaceSelector:focus-visible{outline:2px solid var(--violet,#6755d5);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.btn,.user-control,#orbitWorkspaceSelector{transition:none!important}}
 </style>
+
+<style id="orbit-harmony-day">
+/* My Day: restrained surfaces, consistent spacing, preserved status semantics. */
+.orbit-day-shell .pulse-task{border-radius:10px;padding:10px;min-width:0}
+.orbit-day-shell .pulse-task-meta{line-height:1.45}
+.orbit-day-shell .pulse-task .btn{margin-block:2px}
+.orbit-day-shell .pulse-stat{border-radius:9px;border-top-width:1px}
+.orbit-day-shell .pulse-stat[aria-pressed="true"]{outline-color:var(--violet,#6755d5)}
+.orbit-day-shell .pulse-side h3,.orbit-console-label{letter-spacing:.045em}
+.orbit-day-shell .pulse-side>.jar-pulse{min-width:0;overflow-wrap:anywhere}
+.orbit-day-shell .pulse-side>.jar-pulse img{max-width:100%;height:auto;object-fit:contain}
+@media(min-width:901px){.orbit-day-shell .pulse-side{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}}
+</style>
 </head>
 <body><a class="r47-skip" href="#main">Skip to main content</a>
 <div id="cloudAuthRoot" class="orbit-auth-root" aria-live="polite"><div class="orbit-auth-card"><h1>Opening ORBIT securely…</h1></div></div>
