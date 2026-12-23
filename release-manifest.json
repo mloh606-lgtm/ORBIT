@@ -1,16 +1,16 @@
 {
   "release": "Control Tower R5.9E.2",
-  "orbit_release": "ORBIT scoped operational registers increment (not deployed)",
-  "source_commit": "faf49cddf0a02ebf9a937eb870756a781ba00d52",
-  "baseline_source_commit": "bf83b2bbd95077bd12fad8f38cb7b8c58eaff4d7",
-  "verification": "23 Dec 2026: 8 rollback database suites, 25 local regression suites, 32 runtime hashes, 25 syntax checks. Registry appointment staging-only; private file storage and visual acceptance pending.",
+  "orbit_release": "ORBIT private files and scoped executive review increment (not deployed)",
+  "source_commit": "84a6633b5112c916470c4eb65b69db8cc88f12e1",
+  "baseline_source_commit": "faf49cddf0a02ebf9a937eb870756a781ba00d52",
+  "verification": "23 Dec 2026: 9 rollback database suites, 26 local regression suites, 32 runtime hashes, 25 syntax checks. Staging binary transfer and visual acceptance pending.",
   "git_blob_sha1": {
     "_headers": "369b092cb77ef2b31d3baa5f8c2c9a62df5355d0",
     "admin.html": "32db53e2af452fcb2c9e818be384feb0d22019ea",
     "favicon.ico": "b893e0f13e75933daf2f8a27626c59ead24291bf",
     "foreward-icon.svg": "cf764b4f5b39dbbbba75d7fb24f65c16ecd2b79a",
     "foreward-sw.js": "1b79dce83aa371bc3ad8298d9727b8e3fbecbb2f",
-    "foreward.html": "951c2fab3268ea5156bca21d7f5a7a30570f4ad2",
+    "foreward.html": "209fa29332f6e8a66585447cfb92ddd2ec5e84ef",
     "foreward.webmanifest": "967728a1f6f0448aaa11e955d3d984c15d27c914",
     "horizon.html": "ae8f648002ee16ca958a0ad4a38227548f9d7f60",
     "index.html": "9b5afd73007d4dbd71f2002118d0e2a46eaf019e",
@@ -35,7 +35,7 @@
     "reset-password.html": "185c19282de94e5aed91eb43e9030e88935f04d0",
     "system-health.html": "8e8bdf65480befa24182b2d8eb7656d365f886c5",
     "weekly-agenda.html": "adee7fd5326923890e738241debc3fad9748bede",
-    "workspaces.html": "9c0e970e0c11d3024024b9c61f6fc5059dcd5a5c",
+    "workspaces.html": "6b30b0ab29b8661a2a6173858676ce24d82fe1b4",
     "orbit-icon.svg": "3f8da82adba8ef267395599c706c24cacc5ef5b0"
   }
 }
