@@ -1,0 +1,55 @@
+BEGIN;
+DO $test$
+DECLARE a uuid;b uuid;legacy uuid;u uuid:=gen_random_uuid();v uuid:=gen_random_uuid();e text:='test-'||u||'@example.invalid';f text:='test-'||v||'@example.invalid';r jsonb;blocked boolean;live_revision bigint;third text;super_email text;draft_id uuid;
+BEGIN
+ SELECT id INTO a FROM orbit_tenant_internal.subsidiaries WHERE name='PipoNex Ops' AND status='draft';
+ SELECT id INTO b FROM orbit_tenant_internal.subsidiaries WHERE name='JEV' AND status='draft';
+ SELECT id INTO legacy FROM orbit_tenant_internal.subsidiaries WHERE status='legacy';
+ IF a IS NULL OR b IS NULL OR legacy IS NULL THEN RAISE EXCEPTION 'Test setup requires known draft tenants';END IF;
+ IF EXISTS(SELECT 1 FROM orbit_tenant_internal.workspace_snapshots WHERE subsidiary_id IN(a,b) AND (activated_at IS NOT NULL OR revision<>0 OR jsonb_array_length(payload->'activities')<>0)) THEN RAISE EXCEPTION 'Draft is not empty; use separate staging test';END IF;
+ SELECT revision INTO live_revision FROM public.orbit_workspace WHERE id='main';
+ SELECT email INTO super_email FROM orbit_tenant_internal.super_admins WHERE slot=1;
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',gen_random_uuid(),'email',super_email,'role','authenticated')::text,true);
+ r:=public.orbit_workspace_directory_v1();
+ IF jsonb_array_length(r)<>1 OR (r->0->>'subsidiary_id')::uuid<>legacy THEN RAISE EXCEPTION 'Incorrect live directory';END IF;
+ r:=public.orbit_workspace_snapshot_v1(legacy);
+ IF (r->>'revision')::bigint<>live_revision THEN RAISE EXCEPTION 'Legacy revision mismatch';END IF;
+ blocked:=false;BEGIN PERFORM public.orbit_workspace_snapshot_v1(a);EXCEPTION WHEN insufficient_privilege THEN blocked:=true;END;
+ IF NOT blocked THEN RAISE EXCEPTION 'Super admin obtained unassigned draft';END IF;
+ r:=public.foreward_group_overview_v1();
+ IF jsonb_array_length(r->'subsidiaries')<>1 THEN RAISE EXCEPTION 'Group scope should contain legacy only';END IF;
+ -- All changes below exist only in this transaction, and are rolled back.
+ INSERT INTO orbit_tenant_internal.identities(email,display_name,auth_user_id) VALUES(e,'Tenant Test A',u),(f,'Tenant Test B',v);
+ INSERT INTO orbit_tenant_internal.memberships(subsidiary_id,email,persona,executive_role,active) VALUES(a,e,'admin','ceo',true),(b,e,'observer',NULL,true),(b,f,'admin','coo',true);
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',u,'email',e,'role','authenticated')::text,true);
+ IF jsonb_array_length(public.orbit_workspace_directory_v1())<>0 THEN RAISE EXCEPTION 'Draft membership leaked before activation';END IF;
+ UPDATE orbit_tenant_internal.subsidiaries SET status='active' WHERE id IN(a,b);
+ -- Status alone is not enough.
+ IF jsonb_array_length(public.orbit_workspace_directory_v1())<>0 THEN RAISE EXCEPTION 'Disabled runtime exposed by status alone';END IF;
+ UPDATE orbit_tenant_internal.workspace_snapshots SET activated_at=now(),payload=jsonb_set(payload,'{activities}',CASE WHEN subsidiary_id=a THEN '[{"id":"same-id","status":"done","date":"2026-12-23","title":"A-only"}]'::jsonb ELSE '[{"id":"same-id","stage":"todo","date":"2026-12-23","title":"B-only"}]'::jsonb END) WHERE subsidiary_id IN(a,b);
+ r:=public.orbit_workspace_directory_v1();
+ IF jsonb_array_length(r)<>2 THEN RAISE EXCEPTION 'Multi-membership directory failed';END IF;
+ IF (public.orbit_workspace_snapshot_v1(a)->'payload'->'activities'->0->>'title')<>'A-only' OR (public.orbit_workspace_snapshot_v1(b)->'payload'->'activities'->0->>'title')<>'B-only' THEN RAISE EXCEPTION 'Tenant snapshot collision';END IF;
+ r:=public.foreward_group_overview_v1();
+ IF jsonb_array_length(r->'subsidiaries')<>1 OR (r->'subsidiaries'->0->>'subsidiary_id')::uuid<>a OR (r->>'open_activities')::bigint<>0 THEN RAISE EXCEPTION 'Observer leaked into group rollup';END IF;
+ UPDATE orbit_tenant_internal.memberships SET persona='admin',executive_role='coo' WHERE subsidiary_id=b AND email=e;
+ r:=public.foreward_group_overview_v1();
+ IF jsonb_array_length(r->'subsidiaries')<>2 OR (r->>'total_activities')::bigint<>2 OR (r->>'open_activities')::bigint<>1 THEN RAISE EXCEPTION 'Group totals incorrect';END IF;
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',v,'email',f,'role','authenticated')::text,true);
+ blocked:=false;BEGIN PERFORM public.orbit_workspace_snapshot_v1(a);EXCEPTION WHEN insufficient_privilege THEN blocked:=true;END;
+ IF NOT blocked THEN RAISE EXCEPTION 'Cross-tenant read allowed';END IF;
+ blocked:=false;BEGIN PERFORM public.orbit_workspace_snapshot_v1(legacy);EXCEPTION WHEN insufficient_privilege THEN blocked:=true;END;
+ IF NOT blocked THEN RAISE EXCEPTION 'Legacy fallback leaked';END IF;
+ blocked:=false;BEGIN PERFORM public.orbit_workspace_snapshot_v1(gen_random_uuid());EXCEPTION WHEN insufficient_privilege THEN blocked:=true;END;
+ IF NOT blocked THEN RAISE EXCEPTION 'Unknown ID accepted';END IF;
+ UPDATE orbit_tenant_internal.memberships SET active=false WHERE subsidiary_id=b AND email=f;
+ IF jsonb_array_length(public.orbit_workspace_directory_v1())<>0 OR jsonb_array_length(public.foreward_group_overview_v1()->'subsidiaries')<>0 THEN RAISE EXCEPTION 'Revocation did not take effect';END IF;
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',v,'email',e,'role','authenticated')::text,true);
+ IF jsonb_array_length(public.orbit_workspace_directory_v1())<>0 THEN RAISE EXCEPTION 'Mismatched auth identity accepted';END IF;
+ INSERT INTO orbit_tenant_internal.subsidiaries(name,status) VALUES('Test draft '||u,'draft') RETURNING id INTO draft_id;
+ IF NOT EXISTS(SELECT 1 FROM orbit_tenant_internal.workspace_snapshots WHERE subsidiary_id=draft_id AND activated_at IS NULL AND jsonb_array_length(payload->'activities')=0) THEN RAISE EXCEPTION 'Draft provisioning failed';END IF;
+ IF has_table_privilege('authenticated','orbit_tenant_internal.workspace_snapshots','SELECT') OR has_function_privilege('anon','public.orbit_workspace_snapshot_v1(uuid)','EXECUTE') OR has_function_privilege('anon','public.foreward_group_overview_v1()','EXECUTE') THEN RAISE EXCEPTION 'Unauthorized grants';END IF;
+ IF (SELECT revision FROM public.orbit_workspace WHERE id='main')<>live_revision THEN RAISE EXCEPTION 'Legacy revision changed';END IF;
+END $test$;
+ROLLBACK;
+SELECT 'PASS: draft gates, isolated same-ID records, explicit multi-membership, observer exclusion, group totals, cross-tenant denial, no legacy fallback, immediate revocation, identity binding, draft provisioning, no anonymous access' AS result;
