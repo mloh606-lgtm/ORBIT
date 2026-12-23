@@ -184,6 +184,7 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
  <section class="panel" data-settings="subsidiaries" hidden>
  <h2>Executive appointments &amp; FOREWARD access</h2>
  <p class="muted small">FOREWARD access follows each subsidiary's CEO or COO appointment. Draft appointments do not activate access. Existing NexPipo CEO protection remains in place.</p>
+ <div class="notice small" aria-label="Executive permission guide"><strong>FOREWARD access:</strong> View and act on executive information for the authorised subsidiary only.<br><strong>Executive Nudge:</strong> Send executive reminders and, where supported, request updates or verification. Standard Nudges wait if one is pending or was sent in the last 24 hours.<br><strong>Custom Nudge:</strong> A CEO or COO may send a specific written message despite that warning.<br><strong>CEO override:</strong> For urgent intervention, a CEO may send a Nudge despite the pending or 24-hour warning. Use sparingly; the warning is still shown. Ordinary activity Nudges have separate permissions.</div>
  <div class="grid"><div class="field"><label for="execKitFilter">Subsidiary</label><select id="execKitFilter" disabled></select></div></div>
  <div class="tablewrap"><table><thead><tr><th>Person</th><th>Subsidiary</th><th>Persona</th><th>Executive designation</th><th>FOREWARD access</th><th>Action</th></tr></thead><tbody id="execKitRows"></tbody></table></div>
  <p id="execKitStatus" role="status" aria-live="polite" class="muted small"></p>
@@ -217,6 +218,7 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
  </section>
  <section class="panel" data-settings="access" id="executiveMatrixPanel">
  <div class="top" style="margin-bottom:7px"><div><h2 style="margin:0 0 5px">Executive authorisation</h2><p class="muted small" style="margin:0">Use the executive designation control to assign a COO in the current workspace. CEO and COO can send Foreward nudges; system personas are separate. For draft subsidiaries, use Subsidiaries.</p></div><button type="button" id="refreshExecutiveMatrix">Refresh</button></div>
+ <div class="notice small" aria-label="Executive permission guide"><strong>FOREWARD access:</strong> View and act on executive information for the authorised subsidiary only.<br><strong>Executive Nudge:</strong> Send executive reminders and, where supported, request updates or verification. Standard Nudges wait if one is pending or was sent in the last 24 hours.<br><strong>Custom Nudge:</strong> A CEO or COO may send a specific written message despite that warning.<br><strong>CEO override:</strong> For urgent intervention, a CEO may send a Nudge despite the pending or 24-hour warning. Use sparingly; the warning is still shown. Ordinary activity Nudges have separate permissions.</div>
  <div class="tablewrap"><table><thead><tr><th>Member</th><th>System persona</th><th>Executive designation</th><th>Send Nudge</th><th>Action</th></tr></thead><tbody id="executiveMatrixRows"></tbody></table></div>
  <p id="executiveMatrixFeedback" role="status" aria-live="polite" class="muted small"></p>
  </section>
