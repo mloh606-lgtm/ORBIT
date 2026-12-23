@@ -118,6 +118,32 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
 }
 </style>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2716%27 fill=%27%238473f5%27/%3E%3Cpath d=%27M32 10 Q35 29 54 32 Q35 35 32 54 Q29 35 10 32 Q29 29 32 10Z%27 fill=%27white%27/%3E%3C/svg%3E" type="image/svg+xml">
+<style id="harmony-settings-r13">
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.shell{max-width:1440px;padding:20px 28px 48px}
+.shell>.top{padding-bottom:12px;border-bottom:1px solid #e3e4ed;margin-bottom:16px}
+.shell>section>p{max-width:85ch}
+#adminArea:not(.hide){display:grid;grid-template-columns:220px minmax(0,1fr);column-gap:20px;align-items:start}
+#adminArea>.settings-nav{grid-column:1;grid-row:1 / span 20;display:flex;flex-direction:column;gap:14px;margin:0;position:sticky;top:16px;background:#fff;border:1px solid #e6e7f0;border-radius:12px;padding:12px;max-height:calc(100vh - 32px);overflow:auto}
+#adminArea>:not(.settings-nav){grid-column:2;min-width:0}
+.settings-group{display:grid;gap:3px}
+.settings-group-title{font-size:10px;text-transform:uppercase;letter-spacing:.07em;font-weight:700;color:#747b8e;padding:5px 8px}
+.settings-nav .settings-group button{width:100%;text-align:left;min-height:36px;border:1px solid transparent;background:transparent;font-size:12px;padding:8px;border-radius:7px}
+.settings-nav .settings-group button:hover{background:#f5f3fc}
+.settings-nav .settings-group button[aria-current="page"]{background:#eeeafd;color:#5140b7;border-color:#e3ddfa}
+#adminArea .panel{border-radius:12px;box-shadow:none;padding:18px;margin-bottom:12px}
+#adminArea .panel h2{font-size:17px;letter-spacing:-.2px}
+#adminArea .panel .grid{gap:12px}
+#adminArea .field{min-width:0}
+#adminArea :is(input,select):not([type=checkbox]):not([type=radio]):not([type=file]){min-width:0;min-height:38px;padding:8px 10px}
+#adminArea input:is([type=checkbox],[type=radio]){width:auto;min-height:0;vertical-align:middle}
+#adminArea .panel td,#adminArea .panel th{padding:9px 8px}
+#adminArea .panel .actions.profile-actions{margin-left:auto}
+#adminArea .stats{margin:0 0 12px}
+#adminArea .stat{flex:1;min-width:0}
+@media(max-width:850px){.shell{padding:14px 12px 32px}#adminArea:not(.hide){display:block}#adminArea>.settings-nav{position:static;max-height:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}.settings-nav .settings-group button{min-height:44px}#adminArea .panel{padding:14px}#adminArea :is(input,select):not([type=checkbox]):not([type=radio]):not([type=file]){min-height:44px;font-size:16px}}
+@media(max-width:420px){#adminArea>.settings-nav{grid-template-columns:1fr}.settings-group{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-group-title{grid-column:1/-1}}
+</style>
 </head><body><a class="r47-skip" href="#r47-main">Skip to main content</a>
 <div class="shell" role="main" id="r47-main" tabindex="-1">
  <header class="top"><div class="brand"><b>✦</b> orbit <span class="muted small">/ GOVERNANCE</span></div><a class="btn" href="./">← Back to workspace</a></header>
@@ -425,5 +451,5 @@ const orgSkins=Object.freeze({classic:['Customers','Projects','Activities'],recr
  boot().catch(err=>access('Cannot start administration: '+err.message));
 })();
 </script>
-<script src="./orbit-access-r47.js"></script><script>(()=>{const nav=document.getElementById('settingsNav');const tabs=[['organisation','Organisation'],['commercial','Commercial'],['editions','Edition Studio'],['team','Team'],['subsidiaries','Subsidiaries'],['access','Access & personas'],['recovery','Data recovery'],['recording','Recording & Storage'],['health','System health'],['deployment','Release & Deployment'],['integration','Integration & Reconciliation']];function select(k){document.querySelectorAll('[data-settings]').forEach(e=>e.hidden=!e.dataset.settings.split(' ').includes(k));document.querySelectorAll('[data-settings-part]').forEach(e=>e.hidden=e.dataset.settingsPart!==k);nav.querySelectorAll('button').forEach(b=>b.setAttribute('aria-current',b.dataset.key===k?'page':'false'))}for(const [k,label] of tabs){const b=document.createElement('button');b.type='button';b.dataset.key=k;b.textContent=label;b.onclick=()=>select(k);nav.append(b)}select(tabs.some(([k])=>k===new URLSearchParams(location.search).get('section'))?new URLSearchParams(location.search).get('section'):'organisation');document.getElementById('orgForm').addEventListener('invalid',e=>{const part=e.target.closest('[data-settings-part]');if(part)select(part.dataset.settingsPart)},true)})();</script><script id="orbit-governance-table-labels">(()=>{for(const table of document.querySelectorAll('#adminArea .tablewrap table')){const labels=Array.from(table.querySelectorAll('thead th'),th=>th.textContent.trim());for(const body of table.tBodies){const label=()=>{for(const row of body.rows)for(const cell of row.cells){const value=labels[cell.cellIndex]||'';if(cell.dataset.label!==value)cell.dataset.label=value}};label();new MutationObserver(label).observe(body,{childList:true,subtree:true})}}})();</script>
+<script src="./orbit-access-r47.js"></script><script>(()=>{const nav=document.getElementById('settingsNav');const tabs=[['organisation','Organisation'],['commercial','Commercial'],['editions','Edition Studio'],['team','Team'],['subsidiaries','Subsidiaries'],['access','Access & personas'],['recovery','Data recovery'],['recording','Recording & Storage'],['health','System health'],['deployment','Release & Deployment'],['integration','Integration & Reconciliation']];function select(k){document.querySelectorAll('[data-settings]').forEach(e=>e.hidden=!e.dataset.settings.split(' ').includes(k));document.querySelectorAll('[data-settings-part]').forEach(e=>e.hidden=e.dataset.settingsPart!==k);nav.querySelectorAll('button').forEach(b=>b.setAttribute('aria-current',b.dataset.key===k?'page':'false'))}for(const [heading,keys] of [['Organisation',['organisation','subsidiaries','commercial','editions']],['People & access',['team','access']],['System',['recovery','recording','health','deployment','integration']]]){const group=document.createElement('div');group.className='settings-group';const title=document.createElement('div');title.className='settings-group-title';title.textContent=heading;group.append(title);for(const k of keys){const label=tabs.find(t=>t[0]===k)[1];const b=document.createElement('button');b.type='button';b.dataset.key=k;b.textContent=label;b.onclick=()=>select(k);group.append(b)}nav.append(group)}select(tabs.some(([k])=>k===new URLSearchParams(location.search).get('section'))?new URLSearchParams(location.search).get('section'):'organisation');document.getElementById('orgForm').addEventListener('invalid',e=>{const part=e.target.closest('[data-settings-part]');if(part)select(part.dataset.settingsPart)},true)})();</script><script id="orbit-governance-table-labels">(()=>{for(const table of document.querySelectorAll('#adminArea .tablewrap table')){const labels=Array.from(table.querySelectorAll('thead th'),th=>th.textContent.trim());for(const body of table.tBodies){const label=()=>{for(const row of body.rows)for(const cell of row.cells){const value=labels[cell.cellIndex]||'';if(cell.dataset.label!==value)cell.dataset.label=value}};label();new MutationObserver(label).observe(body,{childList:true,subtree:true})}}})();</script>
 </body></html>
