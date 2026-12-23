@@ -192,3 +192,33 @@ GRANT EXECUTE ON FUNCTION orbit_tenant_internal.can_submit_legacy_intray() TO au
 DROP POLICY orbit_intray_insert_admin ON public.orbit_intray;
 CREATE POLICY orbit_intray_insert_assigned ON public.orbit_intray FOR INSERT TO authenticated
  WITH CHECK (created_by=(SELECT auth.uid()) AND (SELECT orbit_tenant_internal.can_submit_legacy_intray()));
+
+-- Preserve read-only observer boundary in generic legacy workspace RPC.
+CREATE OR REPLACE FUNCTION public.orbit_write_workspace(p_expected_revision bigint, p_payload jsonb)
+ RETURNS bigint
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+ SET lock_timeout TO '5s'
+AS $function$
+DECLARE new_revision bigint;
+BEGIN
+ IF auth.uid() IS NULL OR NOT EXISTS(
+  SELECT 1 FROM public.orbit_allowed_emails a
+  WHERE a.email=lower(auth.jwt()->>'email') AND a.is_active AND a.role<>'observer'
+ ) THEN
+   RAISE EXCEPTION 'ORBIT_ACCESS_DENIED' USING errcode='42501';
+ END IF;
+ IF jsonb_typeof(p_payload) IS DISTINCT FROM 'object' THEN
+   RAISE EXCEPTION 'Orbit payload must be an object';
+ END IF;
+ IF pg_column_size(p_payload)>3000000 THEN
+   RAISE EXCEPTION 'Orbit payload exceeds 3 MB; export an archive';
+ END IF;
+ UPDATE public.orbit_workspace
+ SET payload=p_payload, revision=revision+1, updated_at=now(),updated_by=auth.uid()
+ WHERE id='main' AND revision=p_expected_revision RETURNING revision INTO new_revision;
+ IF new_revision IS NULL THEN RAISE EXCEPTION 'ORBIT_REVISION_CONFLICT' USING errcode='40001'; END IF;
+ RETURN new_revision;
+END $function$
+;
