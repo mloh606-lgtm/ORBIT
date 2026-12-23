@@ -179,3 +179,16 @@ n=jsonb_build_object('id',nid,'to',recipient,'from','m'||slot,'at',stamp,'availa
 perform public.orbit_write_workspace(w.revision,jsonb_set(w.payload,array['activities',idx::text,'nudges'],coalesce(a->'nudges','[]'::jsonb)||jsonb_build_array(n)));
 return jsonb_build_object('id',nid,'pending',pending,'recent',recent);
 end;$function$;
+
+-- Legacy In-tray direct INSERT must use assigned authority, not administrator persona.
+-- Narrow boolean helper for RLS; no caller-supplied identity or subsidiary.
+CREATE FUNCTION orbit_tenant_internal.can_submit_legacy_intray()
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+ SELECT orbit_tenant_internal.has_assigned_authority(
+ (SELECT id FROM orbit_tenant_internal.subsidiaries WHERE status='legacy'), 'intray_submit');
+$$;
+REVOKE ALL ON FUNCTION orbit_tenant_internal.can_submit_legacy_intray() FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION orbit_tenant_internal.can_submit_legacy_intray() TO authenticated;
+DROP POLICY orbit_intray_insert_admin ON public.orbit_intray;
+CREATE POLICY orbit_intray_insert_assigned ON public.orbit_intray FOR INSERT TO authenticated
+ WITH CHECK (created_by=(SELECT auth.uid()) AND (SELECT orbit_tenant_internal.can_submit_legacy_intray()));
