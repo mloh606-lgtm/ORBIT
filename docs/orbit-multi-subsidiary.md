@@ -75,3 +75,9 @@ The registry deliberately cannot activate subsidiaries and is not used for runti
 - Scoped CEO/COO Nudge send supports standard (24-hour/pending guard), custom and CEO-only override. Recipient is the existing active accountable owner in that subsidiary. Recipient-only acknowledgement is recorded. The limited pilot exposes send/ack commands; existing production FOREWARD remains NexPipo detailed operations plus authorised group totals, not cross-subsidiary interventions.
 - Calendar/Google sync, meeting agendas, projects, documents/storage, group executive interventions and full UI parity remain gates. No activation.
 - Date validation was corrected in a follow-up migration after the rollback test exposed an over-escaped date regex.
+
+### Native calendar increment (23 Dec 2026)
+
+- The workspace Calendar tab presents a Monday–Sunday week in Malaysia time, with Today and previous/next controls. The date, optional local time, activity type and location belong to the existing tagged activity record; no parallel calendar records or external event IDs.
+- Create in an active authorised workspace, using the current revision. Open an entry to edit, assign, complete or reopen through the existing activity dialogue and lease. An observer may view entries but cannot write. No Google integration is enabled for sister subsidiaries; the legacy NexPipo calendar and sync files are unchanged.
+- Juliana review checkpoint before activation: inspect desktop seven-column and mobile stacked days (including long titles/location, empty days and status), keyboard focus, 44px controls, labels, date navigation, edits and concurrency messages. Browser-based visual validation and human sign-off are outstanding. No subsidiary activation or Cloudflare release is authorised by this increment.

@@ -1,0 +1,36 @@
+BEGIN;
+DO $test$
+DECLARE a uuid;b uuid;u uuid:=gen_random_uuid();v uuid:=gen_random_uuid();e text:='calendar-'||u||'@example.invalid';f text:='calendar-'||v||'@example.invalid';aid text;token uuid:=gen_random_uuid();r jsonb;p jsonb;prior jsonb;rev bigint;blocked boolean;legacy uuid;
+BEGIN
+ SELECT payload,revision INTO prior,rev FROM public.orbit_workspace WHERE id='main';
+ SELECT id INTO legacy FROM orbit_tenant_internal.subsidiaries WHERE status='legacy';
+ INSERT INTO orbit_tenant_internal.subsidiaries(name,status) VALUES('Calendar A '||u,'draft') RETURNING id INTO a;
+ INSERT INTO orbit_tenant_internal.subsidiaries(name,status) VALUES('Calendar B '||u,'draft') RETURNING id INTO b;
+ INSERT INTO orbit_tenant_internal.identities(email,display_name,auth_user_id) VALUES(e,'Calendar editor',u),(f,'Calendar observer',v);
+ INSERT INTO orbit_tenant_internal.memberships(subsidiary_id,email,persona,active,member_slot) VALUES(a,e,'member',true,1),(a,f,'observer',true,2);
+ UPDATE orbit_tenant_internal.subsidiaries SET status='active' WHERE id=a;
+ UPDATE orbit_tenant_internal.workspace_snapshots SET activated_at=now() WHERE subsidiary_id=a;
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',u,'email',e,'role','authenticated')::text,true);
+ EXECUTE 'SET LOCAL ROLE authenticated';
+ r:=public.orbit_subsidiary_calendar_create_v1(a,0,'Native calendar','2027-01-04','09:30','Meeting','Office');aid:=r->>'activity_id';
+ p:=public.orbit_workspace_snapshot_v1(a)->'payload'->'activities'->0;
+ IF p->>'id'<>aid OR p->>'date'<>'2027-01-04' OR p->>'time'<>'09:30' OR p->>'type'<>'Meeting' OR p->>'location'<>'Office' OR p->>'ownerId'<>'m1' THEN RAISE EXCEPTION 'Calendar create mismatch';END IF;
+ blocked:=false;BEGIN PERFORM public.orbit_subsidiary_calendar_create_v1(a,0,'Stale','2027-01-04','','Meeting','');EXCEPTION WHEN serialization_failure THEN blocked:=true;END;IF NOT blocked THEN RAISE EXCEPTION 'Stale write accepted';END IF;
+ blocked:=false;BEGIN PERFORM public.orbit_subsidiary_calendar_create_v1(a,1,'Bad time','2027-01-04','24:00','Meeting','');EXCEPTION WHEN invalid_parameter_value THEN blocked:=true;END;IF NOT blocked THEN RAISE EXCEPTION 'Bad time accepted';END IF;
+ blocked:=false;BEGIN PERFORM public.orbit_subsidiary_calendar_create_v1(b,0,'Foreign draft','2027-01-04','','Meeting','');EXCEPTION WHEN insufficient_privilege THEN blocked:=true;END;IF NOT blocked THEN RAISE EXCEPTION 'Draft write accepted';END IF;
+ blocked:=false;BEGIN PERFORM public.orbit_subsidiary_calendar_create_v1(legacy,0,'Legacy','2027-01-04','','Meeting','');EXCEPTION WHEN insufficient_privilege THEN blocked:=true;END;IF NOT blocked THEN RAISE EXCEPTION 'Legacy write accepted';END IF;
+ blocked:=false;BEGIN PERFORM public.orbit_subsidiary_activity_lifecycle_v1(a,1,aid,token,'edit','{"time":"10:30"}');EXCEPTION WHEN insufficient_privilege THEN blocked:=true;END;IF NOT blocked THEN RAISE EXCEPTION 'Lock bypass';END IF;
+ PERFORM public.orbit_subsidiary_activity_lease_v1(a,aid,token,'acquire');
+ blocked:=false;BEGIN PERFORM public.orbit_subsidiary_activity_lifecycle_v1(a,1,aid,token,'edit','{"time":"99:00"}');EXCEPTION WHEN invalid_parameter_value THEN blocked:=true;END;IF NOT blocked THEN RAISE EXCEPTION 'Bad edit time';END IF;
+ PERFORM public.orbit_subsidiary_activity_lifecycle_v1(a,1,aid,token,'edit','{"date":"2027-01-05","time":"10:30","location":"HQ","type":"Call"}');
+ p:=public.orbit_workspace_snapshot_v1(a)->'payload'->'activities'->0;
+ IF p->>'id'<>aid OR p->>'date'<>'2027-01-05' OR p->>'time'<>'10:30' OR p->>'type'<>'Call' OR p->>'location'<>'HQ' OR p->'planOrder'<>'{}'::jsonb THEN RAISE EXCEPTION 'Calendar edit/order mismatch';END IF;
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',v,'email',f,'role','authenticated')::text,true);
+ blocked:=false;BEGIN PERFORM public.orbit_subsidiary_calendar_create_v1(a,2,'Observer','2027-01-04','','Meeting','');EXCEPTION WHEN insufficient_privilege THEN blocked:=true;END;IF NOT blocked THEN RAISE EXCEPTION 'Observer write accepted';END IF;
+ EXECUTE 'RESET ROLE';
+ IF (SELECT payload FROM public.orbit_workspace WHERE id='main') IS DISTINCT FROM prior OR (SELECT revision FROM public.orbit_workspace WHERE id='main')<>rev THEN RAISE EXCEPTION 'Legacy modified';END IF;
+ IF orbit_tenant_internal.assemble_operational_payload(a) IS DISTINCT FROM (SELECT payload FROM orbit_tenant_internal.workspace_snapshots WHERE subsidiary_id=a) THEN RAISE EXCEPTION 'Tagged record parity';END IF;
+ IF has_function_privilege('anon','public.orbit_subsidiary_calendar_create_v1(uuid,bigint,text,date,text,text,text)','execute') THEN RAISE EXCEPTION 'Anonymous access';END IF;
+END $test$;
+ROLLBACK;
+SELECT 'PASS native calendar, lease, revision, invalid fields, draft, observer, legacy and tagged parity' AS result;
