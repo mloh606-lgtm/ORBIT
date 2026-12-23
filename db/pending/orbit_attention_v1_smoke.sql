@@ -34,6 +34,12 @@ BEGIN
  r:=public.orbit_attention_v1(NULL,'overview');
  IF EXISTS(SELECT 1 FROM jsonb_array_elements(r->'records') q WHERE q->>'id'=rid::text) THEN RAISE EXCEPTION 'Resolved still unread'; END IF;
 END $$;
+DO $$ DECLARE sid uuid:='4ebdda68-9486-42c4-9db3-1668b2784820'; rec uuid:=(current_setting('orbit.test_sender')::jsonb->>'sub')::uuid; r jsonb;
+BEGIN
+ r:=public.orbit_attention_v1(sid,'list');
+ IF jsonb_array_length(r->'recipients')<>0 THEN RAISE EXCEPTION 'Unexpected PipoNex authority'; END IF;
+ BEGIN PERFORM public.orbit_attention_v1(sid,'submit',gen_random_uuid(),jsonb_build_object('activity_id','attention_rollback_fixture','recipient',rec,'reason','decision','message','Boundary test')); RAISE EXCEPTION 'Cross-company recipient accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
 RESET ROLE;
 SELECT set_config('request.jwt.claims',current_setting('orbit.test_sender'),true);
 SET LOCAL ROLE authenticated;
