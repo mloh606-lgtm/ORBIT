@@ -56,7 +56,7 @@ BEGIN
  END IF;
  IF p_action IS NULL OR p_action NOT IN ('drop','route','retire') OR p_id IS NULL OR jsonb_typeof(p_fields) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Invalid In-tray command' USING ERRCODE='22023';END IF;
  SELECT * INTO STRICT actor FROM orbit_tenant_internal.activity_actor(p_subsidiary);
- IF actor.persona<>'admin' THEN RAISE EXCEPTION 'Administrator required' USING ERRCODE='42501';END IF;
+ IF p_action IN ('route','retire') AND actor.persona<>'admin' THEN RAISE EXCEPTION 'Administrator required' USING ERRCODE='42501';END IF;
  mid:='m'||actor.member_slot;
  -- Lock the same snapshot before request rows for every mutation, including executive drops.
  SELECT payload,revision INTO w FROM orbit_tenant_internal.workspace_snapshots WHERE subsidiary_id=p_subsidiary AND activated_at IS NOT NULL FOR UPDATE;
