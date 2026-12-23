@@ -14,7 +14,7 @@ run("data.activeUserId='m1';activityInbox=[{activity_id:'a1',unread:true},{activ
 const legacy=run('activityLegacyRows(data.activities[0])');assert.equal(legacy.length,3);assert.equal(legacy[2].source_key,'completion:c');
 const markup=run("activitySignal({id:'x',activity_id:'a1',kind:'Issue',actor_name:'<Other>',body:'<script>evil</script>',created_at:'2026-12-20T02:00:00Z'})");assert(markup.includes('&lt;script&gt;evil')&&!markup.includes('<script>')&&markup.includes('data-action="activity-reply"')&&markup.includes('data-action="activity-ack"'));
 const history=run("activityTimelineMarkup([{kind:'Reply',actor_name:'m2',body:'Done',created_at:'2026-12-20T03:00:00Z',receipts:[{name:'m1',acknowledged_at:'2026-12-20T03:01:00Z'}]}])");assert(history.includes('acknowledged')&&history.includes('Done'));
-assert(html.includes("activityTimelineInit(a,form)")&&html.includes("activityUpdates.map(activitySignal)")&&html.includes("activityInboxRefresh();clearInterval(cloudSyncTimer)"));
+assert(html.includes("activityTimelineInit(a,form)")&&html.includes("activityUpdates.map(activitySignal)")&&html.includes("activityInboxRefresh(true);clearInterval(cloudSyncTimer)"));
 assert(html.includes("Date.now()-pulseRelease(n)<86400000")&&html.includes("function loopComplete(id)"));
 assert(html.includes("p_request:request.id")&&html.includes("crypto.randomUUID()")&&html.includes("send.disabled=true"));
 console.log('PASS timeline access, unread counts, historical completion deduplication, safe rendering, receipts, UI integration, standard Nudge and completion preservation');
