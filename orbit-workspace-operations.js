@@ -2,20 +2,21 @@
 (function(global){'use strict';
 const endpoints={intray:'orbit_scoped_intray_v4',recovery:'orbit_scoped_recovery_v4'};
 const actions={intray:['list','drop','route','retire'],recovery:['list','checkpoint','export','preview','restore']};
-function gateway(o){
+function supports(panel,scope){return scope.status==='active'||(panel==='intray'&&scope.status==='legacy'&&scope.unifiedIntrayReady===true)}
+function gateway(o,panelName){
  const sid=o.scope.subsidiary_id;
- const guard=()=>{if(o.scope.status!=='active'||!o.authorized())throw Error('Workspace access changed')};
+ const guard=()=>{if(!(panelName?supports(panelName,o.scope):o.scope.status==='active')||!o.authorized())throw Error('Workspace access changed')};
  const verify=r=>{guard();if(r?.subsidiary_id!==sid)throw Error('Workspace mismatch');return r};
  return {async read(){guard();return verify(await o.read())},async call(panel,action,args={}){
-  guard();if(!Object.hasOwn(endpoints,panel)||!actions[panel].includes(action))throw Error('Invalid workspace operation');
+  guard();if((panelName&&panel!==panelName)||!Object.hasOwn(endpoints,panel)||!actions[panel].includes(action))throw Error('Invalid workspace operation');
   const {data,error}=await o.rpc(endpoints[panel],{...args,p_subsidiary:sid,p_action:action});guard();if(error)throw error;return verify(data)
  }};
 }
 let active=null;
 function close(force=false){return active?active.close(force):true}
 async function open(panel,o){
- if(!Object.hasOwn(endpoints,panel)||o.scope.status!=='active'||!o.authorized()||!close())return false;
- const name=panel==='intray'?'In-tray':'Recovery',g=gateway(o),dialog=document.createElement('dialog'),host=document.createElement('div');
+ if(!Object.hasOwn(endpoints,panel)||!supports(panel,o.scope)||!o.authorized()||!close())return false;
+ const name=panel==='intray'?'In-tray':'Recovery',g=gateway(o,panel),dialog=document.createElement('dialog'),host=document.createElement('div');
  dialog.setAttribute('aria-label',name);dialog.style.cssText='width:min(850px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;border:1px solid #d8dbe7;border-radius:12px;background:white;color:#252a40';
  dialog.append(host);const root=host.attachShadow({mode:'open'});
  root.innerHTML='<style>:host{display:block;font:14px/1.5 Inter,system-ui,sans-serif;color:#252a40}*{box-sizing:border-box}main{padding:16px}header,.toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}header{border-bottom:1px solid #dfe1ea;padding-bottom:10px}h2,h3,p{margin:0}h2{font-size:18px}h3{font-size:15px}section{border:1px solid #dfe1ea;border-radius:10px;padding:12px;margin-top:12px;overflow-wrap:anywhere}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}label{display:block;font-weight:600}input,select,textarea,button{font:inherit;color:inherit;border:1px solid #cdd0dc;border-radius:8px;padding:8px;background:white;min-height:44px;max-width:100%}input,select,textarea{width:100%;min-width:0}textarea{min-height:64px}button{cursor:pointer;font-weight:600}button.primary{background:#6755d5;color:white;border-color:#6755d5}button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #9b8df3;outline-offset:2px}#status{color:#596174;min-height:24px;margin-top:8px}small{color:#596174}@media(max-width:480px){main{padding:12px}.grid{grid-template-columns:1fr}.toolbar{justify-content:flex-start}}</style><main><header><h2 id="title"></h2><button id="close">Close</button></header><p id="status" role="status" aria-live="polite"></p><div id="body"></div></main>';
@@ -37,7 +38,7 @@ async function open(panel,o){
   if(!model.records.length)el('p','No requests yet.');
   for(const r of model.records){const s=section(r.title);const act=ctx.payload.activities.find(a=>a.id===r.activity_id);el('small',[r.status,act?.status,r.start_date,r.due_date].filter(Boolean).join(' · '),s);el('p',r.description||'',s);if(r.retirement_reason)el('p',r.retirement_reason,s);
    if(r.status!=='In-tray'||model.can_route!==true)continue;
-   const d=grid(s),members=(ctx.roster||[]).filter(m=>m.persona!=='observer'&&m.active!==false).map(m=>['m'+m.member_slot,m.display_name]),lead=field(d,'Lead','select','',[['','Select lead'],...members]),co=field(d,'Co-lead','select','',[['','None'],...members]),customer=field(d,'Customer','select','',[['','None'],...(ctx.payload.customers||[]).map(m=>[m.id,m.name||m.title||m.id])]),project=field(d,'Project','select','',[['','None'],...(ctx.payload.projects||[]).filter(p=>!['Done','Archived','Cancelled'].includes(p.status)).map(p=>[p.id,p.title])]),start=field(d,'Start date','date',r.start_date),due=field(d,'Due date','date',r.due_date),notes=field(d,'Routing notes','textarea'),reason=field(d,'Retirement reason (20+ characters)','textarea');
+   const d=grid(s),members=(ctx.roster||[]).filter(m=>(m.persona||m.role)!=='observer'&&m.active!==false).map(m=>['m'+m.member_slot,m.display_name]),lead=field(d,'Lead','select','',[['','Select lead'],...members]),co=field(d,'Co-lead','select','',[['','None'],...members]),customer=field(d,'Customer','select','',[['','None'],...(ctx.payload.customers||[]).map(m=>[m.id,m.name||m.title||m.id])]),project=field(d,'Project','select','',[['','None'],...(ctx.payload.projects||[]).filter(p=>!['Done','Archived','Cancelled'].includes(p.status)).map(p=>[p.id,p.title])]),start=field(d,'Start date','date',r.start_date),due=field(d,'Due date','date',r.due_date),notes=field(d,'Routing notes','textarea'),reason=field(d,'Retirement reason (20+ characters)','textarea');
    const bar=el('div',null,s);bar.className='toolbar';
    const common={p_id:r.id,p_version:r.version,p_revision:ctx.revision};
    button('Organise into activity',bar,()=>run(()=>g.call(panel,'route',{...common,p_fields:{lead:lead.value,co_lead:co.value,customer:customer.value,project:project.value,start_date:start.value,due_date:due.value,notes:notes.value}}),true),true);
