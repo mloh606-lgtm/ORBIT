@@ -68,3 +68,10 @@ The registry deliberately cannot activate subsidiaries and is not used for runti
 - The wizard lists readiness blockers and cannot activate any subsidiary. The original two Super Admin appointments remain unchanged. No new invitations, memberships, or production slot bindings were granted by the migration.
 - Phase 2E/F remain release blockers: calendar/Google sync, Nudges, weekly agenda, projects, documents/storage, group executive actions, explicit choreography reordering, end-to-end notification and full runtime integration. The limited activity pilot is not a full ORBIT replacement.
 - Juliana checkpoint: verify wizard progress/resume, labels, consistent action placement, member binding, activity form alignment, lock-warning visibility, focus and mobile layout. Visual/browser acceptance is not yet signed off. No activation or deployment before approval.
+
+
+## Phase 2E/F incremental commands — personal choreography and executive Nudge
+- The personal queue uses explicit full-queue ordering for the logged-in member only. The server validates the exact eligible open-activity set and expected revision, stores ranks by member/day and preserves record ordinals and other members' ranks. The pilot provides up/down controls with explicit Save order, carrying the latest saved ranks forward across days. Scheduling/returning others' work and full choreography attribution parity remain pending.
+- Scoped CEO/COO Nudge send supports standard (24-hour/pending guard), custom and CEO-only override. Recipient is the existing active accountable owner in that subsidiary. Recipient-only acknowledgement is recorded. The limited pilot exposes send/ack commands; existing production FOREWARD remains NexPipo detailed operations plus authorised group totals, not cross-subsidiary interventions.
+- Calendar/Google sync, meeting agendas, projects, documents/storage, group executive interventions and full UI parity remain gates. No activation.
+- Date validation was corrected in a follow-up migration after the rollback test exposed an over-escaped date regex.

@@ -32,6 +32,10 @@ BEGIN
  PERFORM public.orbit_subsidiary_activity_lifecycle_v1(a,5,aid,token,'reopen','{}');
  p:=public.orbit_workspace_snapshot_v1(a)->'payload'->'activities'->0;
  IF p->>'status'<>'Planned' OR p?'completion' OR jsonb_array_length(p->'completionHistory')<>1 OR p->'activityUpdates'->0->>'acknowledged'<>'true' THEN RAISE EXCEPTION 'Reopen or acknowledgement';END IF;
+ PERFORM public.orbit_subsidiary_activity_lease_v1(a,aid,token,'acquire');
+ PERFORM public.orbit_subsidiary_activity_lifecycle_v1(a,6,aid,token,'edit','{"date":"2027-01-06","priority":"High"}');
+ p:=public.orbit_workspace_snapshot_v1(a)->'payload'->'activities'->0;
+ IF p->>'date'<>'2027-01-06' OR p->>'priority'<>'High' THEN RAISE EXCEPTION 'Date edit validation';END IF;
  blocked:=false;BEGIN PERFORM public.orbit_subsidiary_activity_lease_v1(b,aid,token,'acquire');EXCEPTION WHEN insufficient_privilege THEN blocked:=true;END;IF NOT blocked THEN RAISE EXCEPTION 'Cross tenant ID';END IF;
  EXECUTE 'RESET ROLE';
  IF (SELECT payload FROM public.orbit_workspace WHERE id='main') IS DISTINCT FROM prior OR (SELECT revision FROM public.orbit_workspace WHERE id='main')<>rev THEN RAISE EXCEPTION 'Legacy changed';END IF;
