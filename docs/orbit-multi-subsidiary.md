@@ -1,7 +1,9 @@
-# ORBIT subsidiary programme — phase 1
+# PipoNex Group — ORBIT subsidiary programme
 
 ## Mandatory design requirements
-- One ORBIT and FOREWARD application, one sign-in identity per person.
+- One ORBIT application with multiple independent operational workspaces and one sign-in identity per person.
+- One FOREWARD at PipoNex Group level: consolidated oversight and subsidiary filters only for the executive memberships the current user is authorised to access. No separate subsidiary FOREWARD instances.
+- Initial operational workspaces: NexPipo (existing live workspace), PipoNex Ops (parent company's operating team, draft), JEV (sister division, draft). Group oversight is not a fourth operational workspace.
 - Exactly two designated Super Admins, with equal cross-subsidiary administration privileges. Existing administrators do not become Super Admins automatically.
 - A person's membership record holds subsidiary-specific persona, CEO/COO designation and access status. The same identity can have different roles across subsidiaries.
 - CEO/COO logic is shared across all subsidiaries; access must be enforced server-side, not by filtering a shared response in the browser.
@@ -9,8 +11,8 @@
 
 ## Phase 1: registry and draft setup
 Settings & Governance → Subsidiaries:
-1. Confirm the two Super Admin appointments (database operator; no self-elevation).
-2. Create a draft subsidiary using its name.
+1. Meng Loh and Stephanie Ong are the two confirmed Super Admins. No self-elevation.
+2. NexPipo is registered using the existing legacy workspace identity; PipoNex Ops and JEV are registered as drafts. Use Create draft to add further subsidiaries.
 3. Select the draft, enter a person's sign-in email, select persona and CEO/COO if appropriate, then save. Repeat per subsidiary. Edit the row to revoke draft access.
 4. Drafts cannot be opened or invite users. Do not put new sister-division users into the legacy allowlist. That still grants the existing workspace's access.
 
@@ -26,7 +28,9 @@ The registry deliberately cannot activate subsidiaries and is not used for runti
 7. Verify with two subsidiaries and multiple roles: request forgery, direct table/RPC access, ID substitution, revoked membership, mixed-role CEO/COO, observer, same user across two tenants, stale tab/refresh, subscriptions, files, timeline, calendar and sync, lock isolation, history recovery, caching, mobile and performance. Run existing regression suites. Security and performance advisories must be reviewed.
 8. Only then enable active workspace selection, invitations and new subsidiary access. Deployment requires Meng's approval; do not consume Cloudflare credits automatically.
 
-## Decisions pending
-- Confirm exactly two existing administrator accounts for Super Admin appointments.
-- Confirm new sister-division name.
-- Confirm whether group-wide operational read/write access should be separate from Super Admin governance.
+## Confirmed decisions and remaining gates
+- Two Super Admins: Meng Loh and Stephanie Ong (confirmed and appointed).
+- Three operating workspaces: NexPipo, PipoNex Ops, JEV (registered). Only NexPipo is live.
+- Single PipoNex Group FOREWARD; until cutover its live totals are explicitly labelled NexPipo only.
+- No new executive or subsidiary membership granted without explicit instruction. Global administrative governance does not imply group-wide operational authority.
+- Full tenant isolation and authorised group consolidation remain release gates.
