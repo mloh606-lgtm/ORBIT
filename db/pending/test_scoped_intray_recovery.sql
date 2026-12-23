@@ -1,6 +1,6 @@
 BEGIN;
 DO $test$
-DECLARE a uuid;b uuid;c uuid;u uuid:=gen_random_uuid();v uuid:=gen_random_uuid();e text:='ops-'||u||'@example.invalid';f text:='ops-'||v||'@example.invalid';id uuid:=gen_random_uuid(); r bigint; cp bigint; oldrev bigint; prior jsonb; x jsonb; blocked boolean; fields jsonb:=jsonb_build_object('title','Fixture request','description','Fixture description','start_date','2026-12-23','due_date','2026-12-24');
+DECLARE a uuid;b uuid;c uuid;u uuid:=gen_random_uuid();v uuid:=gen_random_uuid();e text:='ops-'||u||'@example.invalid';f text:='ops-'||v||'@example.invalid';request_id uuid:=gen_random_uuid(); r bigint; cp bigint; oldrev bigint; prior jsonb; x jsonb; blocked boolean; fields jsonb:=jsonb_build_object('title','Fixture request','description','Fixture description','start_date','2026-12-23','due_date','2026-12-24');
 BEGIN
  SELECT payload,revision INTO prior,oldrev FROM public.orbit_workspace WHERE id='main';
  INSERT INTO orbit_tenant_internal.subsidiaries(name,status) VALUES('Ops A '||u,'draft') RETURNING id INTO a;
@@ -13,15 +13,15 @@ BEGIN
  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',u,'email',e,'role','authenticated')::text,true);
  EXECUTE 'SET LOCAL ROLE authenticated';
  r:=(public.orbit_shared_ui_context_v2(a)->>'revision')::bigint;
- PERFORM public.orbit_scoped_intray_v4(a,'drop',id,NULL,NULL,fields);
- PERFORM public.orbit_scoped_intray_v4(a,'drop',id,NULL,NULL,fields);
+ PERFORM public.orbit_scoped_intray_v4(a,'drop',request_id,NULL,NULL,fields);
+ PERFORM public.orbit_scoped_intray_v4(a,'drop',request_id,NULL,NULL,fields);
  x:=public.orbit_scoped_intray_v4(a,'list');IF jsonb_array_length(x->'records')<>1 OR x->>'can_drop'<>'true' THEN RAISE EXCEPTION 'Drop idempotency or appointment';END IF;
  blocked:=false;BEGIN PERFORM public.orbit_scoped_intray_v4(b,'list');EXCEPTION WHEN insufficient_privilege THEN blocked:=true;END;IF NOT blocked THEN RAISE EXCEPTION 'Foreign tray';END IF;
  blocked:=false;BEGIN PERFORM public.orbit_scoped_intray_v4(c,'list');EXCEPTION WHEN insufficient_privilege THEN blocked:=true;END;IF NOT blocked THEN RAISE EXCEPTION 'Draft tray';END IF;
- x:=public.orbit_scoped_intray_v4(a,'route',id,0,r,jsonb_build_object('lead','m8','co_lead','m2','start_date','2026-12-23','due_date','2026-12-24'));
+ x:=public.orbit_scoped_intray_v4(a,'route',request_id,0,r,jsonb_build_object('lead','m8','co_lead','m2','start_date','2026-12-23','due_date','2026-12-24'));
  cp:=(x->>'revision')::bigint;
- IF cp<>r+1 OR x->>'activity_id'<>'tray_'||id::text THEN RAISE EXCEPTION 'Atomic route';END IF;
- blocked:=false;BEGIN PERFORM public.orbit_scoped_intray_v4(a,'route',id,0,r,'{}');EXCEPTION WHEN serialization_failure THEN blocked:=true;END;IF NOT blocked THEN RAISE EXCEPTION 'Stale route';END IF;
+ IF cp<>r+1 OR x->>'activity_id'<>'tray_'||request_id::text THEN RAISE EXCEPTION 'Atomic route';END IF;
+ blocked:=false;BEGIN PERFORM public.orbit_scoped_intray_v4(a,'route',request_id,0,r,'{}');EXCEPTION WHEN serialization_failure THEN blocked:=true;END;IF NOT blocked THEN RAISE EXCEPTION 'Stale route';END IF;
  PERFORM public.orbit_scoped_recovery_v4(a,'checkpoint',NULL,cp,'PROTECT CURRENT');
  EXECUTE 'RESET ROLE';
  UPDATE orbit_tenant_internal.workspace_snapshots SET payload=jsonb_set(payload,'{activities,0,title}','"Corrected fixture"'),revision=revision+1 WHERE subsidiary_id=a;

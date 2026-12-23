@@ -24,7 +24,7 @@ BEGIN
  IF auth.uid() IS NULL OR NOT FOUND THEN RAISE EXCEPTION 'ORBIT_SUBSIDIARY_ACCESS_DENIED' USING ERRCODE='42501';END IF;
  PERFORM orbit_tenant_internal.shared_ui_context(p_subsidiary);
  IF p_action='list' THEN
-  SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.created_at DESC,r.id),'[]') INTO rows FROM (SELECT id,title,description,start_date,due_date,status,activity_id,created_at,updated_at,version,retirement_reason FROM orbit_tenant_internal.intray_requests WHERE subsidiary_id=p_subsidiary LIMIT 1001) r;
+  SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.created_at DESC,r.id),'[]') INTO rows FROM (SELECT q.id,q.title,q.description,q.start_date,q.due_date,q.status,q.activity_id,q.created_at,q.updated_at,q.version,q.retirement_reason FROM orbit_tenant_internal.intray_requests q WHERE q.subsidiary_id=p_subsidiary ORDER BY q.created_at DESC,q.id LIMIT 1001) r;
   IF jsonb_array_length(rows)>1000 THEN RAISE EXCEPTION 'In-tray exceeds display limit; contact administrator';END IF;
   RETURN jsonb_build_object('subsidiary_id',p_subsidiary,'records',rows,'can_drop',a.persona='admin' AND a.executive_role IN ('ceo','coo'),'can_route',a.persona='admin');
  END IF;
