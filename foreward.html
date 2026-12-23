@@ -294,7 +294,8 @@ async function loadGroupOverview(){
    const row=document.createElement('div');row.style.cssText='display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap;border-top:1px solid #35414a;padding:7px 0';
    const name=document.createElement('strong');name.textContent=String(item.name||'Workspace');
    const count=document.createElement('span');count.textContent=Number(item.open_activities)+' open / '+Number(item.activities)+' total';
-   row.append(name,count);rows.append(row);
+   row.append(name,count);
+   if(/^[0-9a-f-]{36}$/i.test(String(item.subsidiary_id||''))&&typeof item.name==='string'){const link=document.createElement('a');link.href='./workspaces.html?subsidiary='+encodeURIComponent(item.subsidiary_id);link.textContent='Open workspace';link.style.color='inherit';row.append(link)}rows.append(row);
   }
  }catch(e){if(groupRequest===ctrl&&g===bootGeneration&&root.open&&!root.hidden)status.textContent=e.name==='AbortError'?'Group overview timed out. Reopen to retry.':(e.message||'Group overview unavailable.')}
  finally{clearTimeout(timeout);if(groupRequest===ctrl)groupRequest=null}
