@@ -1,12 +1,12 @@
 {
   "release": "Control Tower R5.9E.2",
-  "orbit_release": "ORBIT Phase 2B \u2014 scoped activity pilot (not deployed)",
-  "source_commit": "bbde366e41b4cb25bf0669c439292be548bda9d9",
-  "baseline_source_commit": "1c2e35abfa6dc8eef20c50e8ca17c0722c7b5983",
-  "verification": "23 Dec 2026: scoped write, read isolation, hybrid parity and timeline rollback tests; local regression and fingerprints; visual approval pending (not deployed).",
+  "orbit_release": "ORBIT Phase 2C\u20132D increment (not deployed)",
+  "source_commit": "3f4ebe604ca8e882ff01625d80b2534c95810b13",
+  "baseline_source_commit": "bbde366e41b4cb25bf0669c439292be548bda9d9",
+  "verification": "23 Dec 2026: lifecycle and setup rollback security tests, local regression and fingerprints; visual acceptance and remaining operational modules pending.",
   "git_blob_sha1": {
     "_headers": "369b092cb77ef2b31d3baa5f8c2c9a62df5355d0",
-    "admin.html": "7a1a25c699599ca79a15ca577c7da0d817e3f340",
+    "admin.html": "32db53e2af452fcb2c9e818be384feb0d22019ea",
     "favicon.ico": "b893e0f13e75933daf2f8a27626c59ead24291bf",
     "foreward-icon.svg": "cf764b4f5b39dbbbba75d7fb24f65c16ecd2b79a",
     "foreward-sw.js": "1b79dce83aa371bc3ad8298d9727b8e3fbecbb2f",
@@ -35,7 +35,7 @@
     "reset-password.html": "185c19282de94e5aed91eb43e9030e88935f04d0",
     "system-health.html": "8e8bdf65480befa24182b2d8eb7656d365f886c5",
     "weekly-agenda.html": "adee7fd5326923890e738241debc3fad9748bede",
-    "workspaces.html": "6cef746de6702ae481310ef900e9a813855ad629",
+    "workspaces.html": "71ee84a7fca489cd0fe3050f6d14d349aa3327ab",
     "orbit-icon.svg": "3f8da82adba8ef267395599c706c24cacc5ef5b0"
   }
 }
