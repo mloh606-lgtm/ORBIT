@@ -9,7 +9,7 @@ function niceDate(s,opts){try{return dateObj(s).toLocaleDateString('en-MY',opts|
 function html(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function uid(){return 'id_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9)}
 const validId=id=>typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-const workspace=id=>validId(id)?'./workspaces.html?subsidiary='+encodeURIComponent(id):'./workspaces.html';
+const workspace=id=>validId(id)?'./index.html?subsidiary='+encodeURIComponent(id):'./workspaces.html';
 const foreward=(id,eligible=false)=>validId(id)?'./foreward.html?return_workspace='+encodeURIComponent(id)+(eligible?'&subsidiary='+encodeURIComponent(id):''):'./foreward.html';
 const returnTarget=(search,group,legacyAuthorized)=>{
  const query=new URLSearchParams(search||''),back=query.get('return_workspace'),requested=query.get('subsidiary');

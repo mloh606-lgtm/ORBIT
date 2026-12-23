@@ -2,7 +2,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const html=fs.readFileSync(process.argv[2]||path.join(__dirname,'../index.html'),'utf8'),js=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 new vm.Script(js);
 const take=(a,b)=>{let x=js.indexOf(a),y=js.indexOf(b,x+a.length);assert(x>=0&&y>x,a);return js.slice(x,y)};
-const ctx=vm.createContext({console:{error(){},warn(){}},Date,Map,Set,Promise,JSON,localStorage:{m:new Map(),getItem(k){return this.m.get(k)||null},setItem(k,v){this.m.set(k,v)},removeItem(k){this.m.delete(k)}},setTimeout,clearTimeout,AbortController,normaliseAgile:x=>x,validShape:x=>!!x.activities,cloudStatusSet:s=>ctx.status=s,toast:s=>ctx.messages.push(s),messages:[]});
+const ctx=vm.createContext({selectedScope:{subsidiary_id:'legacy-fixture',status:'legacy'},scopeDirectory:[],scopeReadOnly:false,scoped:()=>false,accountKey:k=>k,mkSample:()=>({activities:[]}),document:{getElementById:()=>({replaceChildren(){}})},console:{error(){},warn(){}},Date,Map,Set,Promise,JSON,localStorage:{m:new Map(),getItem(k){return this.m.get(k)||null},setItem(k,v){this.m.set(k,v)},removeItem(k){this.m.delete(k)}},setTimeout,clearTimeout,AbortController,normaliseAgile:x=>x,validShape:x=>!!x.activities,cloudStatusSet:s=>ctx.status=s,toast:s=>ctx.messages.push(s),messages:[]});
 vm.runInContext(take("const CLOUD_BACKUP_KEY","function cloudEmpty(")+take("function cloudDone(","let cloudRefreshing=false,"),ctx);
 const run=x=>vm.runInContext(x,ctx);
 const base={id:'pnmb',title:'Tighten',createdBy:'m3',ownerId:'m1',status:'Planned',stage:'To do',progress:0,priority:'Critical',date:'2026-12-18',planOrder:{'m1|2026-12-20':1}};

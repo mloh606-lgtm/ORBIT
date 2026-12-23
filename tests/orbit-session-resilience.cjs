@@ -3,7 +3,7 @@ const html=fs.readFileSync(process.argv[2]||path.join(__dirname,'../index.html')
 new vm.Script(js);
 const take=(a,b)=>{let x=js.indexOf(a),y=js.indexOf(b,x+a.length);assert(x>=0&&y>x,a);return js.slice(x,y)};
 const localStorage={m:new Map(),getItem(k){return this.m.get(k)||null},setItem(k,v){this.m.set(k,v)},removeItem(k){this.m.delete(k)}};
-const ctx=vm.createContext({Date,Map,Set,Promise,JSON,AbortController,setTimeout,clearTimeout,clearInterval,localStorage,normaliseAgile:x=>x,validShape:x=>!!x.activities,cloudStatusSet:s=>ctx.status=s,toast:s=>{},console:{error(){},warn(){}},window:{},cloudAuthForm:()=>{},cloudAuthMessage:()=>{},activityInbox:[],activityInboxError:false});
+const ctx=vm.createContext({selectedScope:{subsidiary_id:'legacy-fixture',status:'legacy'},scopeDirectory:[],scopeReadOnly:false,scoped:()=>false,accountKey:k=>k,mkSample:()=>({activities:[]}),document:{getElementById:()=>({replaceChildren(){}})},Date,Map,Set,Promise,JSON,AbortController,setTimeout,clearTimeout,clearInterval,localStorage,normaliseAgile:x=>x,validShape:x=>!!x.activities,cloudStatusSet:s=>ctx.status=s,toast:s=>{},console:{error(){},warn(){}},window:{},cloudAuthForm:()=>{},cloudAuthMessage:()=>{},activityInbox:[],activityInboxError:false});
 vm.runInContext(take('const CLOUD_BACKUP_KEY','function cloudEmpty(')+take('function cloudDone(','let cloudRefreshing=false,'),ctx);
 const run=x=>vm.runInContext(x,ctx);
 const session={access_token:'mock',expires_at:Math.floor(Date.now()/1000)+3600,user:{id:'u1'}};
@@ -27,7 +27,7 @@ run('let data=deepCopy(local);cloudBase=deepCopy(base);cloudRevision=10;cloudRea
  assert((await run("cloudActivityRpc('orbit_activity_feed',{})")).error);assert.equal(calls,0);assert.equal(run('cloudReady'),false);assert(localStorage.getItem('orbit_v3_pending_sync'));
  // A timed-out write committed at the server; no duplicate write is issued.
  ctx.auth.getSession=async()=>({data:{session}});ctx.remote=ctx.local;ctx.rev=11;calls=0;ctx.rpc=async()=>{calls++;return {error:{message:'Gateway timeout'},status:504}};
- run('cloudClient={rpc,auth};cloudReady=true;cloudSessionUserId="u1";cloudBase=deepCopy(base);data=deepCopy(local);cloudRevision=10;cloudRetryAfter=0');
+ run('cloudClient={rpc,auth};cloudReady=true;selectedScope={subsidiary_id:"legacy-fixture",status:"legacy"};cloudSessionUserId="u1";cloudBase=deepCopy(base);data=deepCopy(local);cloudRevision=10;cloudRetryAfter=0');
  assert.equal(await run('cloudWrite()'),true);assert.equal(calls,1);assert.equal(run('cloudRevision'),11);assert.equal(run('data.activities[0].title'),'After');
  // A timeout that did not commit is retried only after inspecting the unchanged revision.
  ctx.remote=base;ctx.rev=10;calls=0;ctx.rpc=async()=>++calls===1?{error:{message:'Gateway timeout'},status:504}:{data:11,error:null};

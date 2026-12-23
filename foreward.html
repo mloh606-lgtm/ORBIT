@@ -302,7 +302,7 @@ function renderGroupOverview(data){
    const count=document.createElement('span');count.textContent=Number(item.open_activities)+' open / '+Number(item.activities)+' total';
    row.append(name,count);
    if(selected?.subsidiary_id===item.subsidiary_id){row.style.borderLeft='3px solid var(--green)';row.style.paddingLeft='10px'}
-   if(/^[0-9a-f-]{36}$/i.test(String(item.subsidiary_id||''))&&typeof item.name==='string'){const link=document.createElement('a');link.href=item.status==='legacy'?'./index.html':'./workspaces.html?subsidiary='+encodeURIComponent(item.subsidiary_id);link.textContent='Open ORBIT';link.style.color='inherit';row.append(link)}if(item.status==='active'&&/^[0-9a-f-]{36}$/i.test(String(item.subsidiary_id||''))){const b=document.createElement('button');b.type='button';b.className='button quiet';b.textContent='Review activities';b.onclick=()=>loadGroupActions(item,row,b);row.append(b)}rows.append(row);
+   if(/^[0-9a-f-]{36}$/i.test(String(item.subsidiary_id||''))&&typeof item.name==='string'){const link=document.createElement('a');link.href=item.status==='legacy'?'./index.html':switchNav.workspace(item.subsidiary_id);link.textContent='Open ORBIT';link.style.color='inherit';row.append(link)}if(item.status==='active'&&/^[0-9a-f-]{36}$/i.test(String(item.subsidiary_id||''))){const b=document.createElement('button');b.type='button';b.className='button quiet';b.textContent='Review activities';b.onclick=()=>loadGroupActions(item,row,b);row.append(b)}rows.append(row);
   }
 }
 async function loadGroupOverview(){
