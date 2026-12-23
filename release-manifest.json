@@ -1,9 +1,9 @@
 {
-  "release": "Control Tower R5.9E.4",
-  "orbit_release": "ORBIT pilot interface retirement (source candidate; no deployment)",
-  "source_commit": "3d9e1a5ae767b3483aa6a618871e0907d6065a7e",
-  "baseline_source_commit": "d973a755705b4f7bb3e77fce8e8fc53aa1700ff4",
-  "verification": "23 Dec 2026: shared register controller and 29 regression suites; six existing live SQL suites passed. Roster migration staged but not applied; visual acceptance and full legacy module parity outstanding. See docs/ORBIT-PILOT-RETIREMENT.md.",
+  "release": "Control Tower R5.9E.5",
+  "orbit_release": "ORBIT capacity/cookie extension (source candidate; SQL staged)",
+  "source_commit": "76ec5547ad56e50af1cf1bdb5182def044f0522f",
+  "baseline_source_commit": "202b7134e2371e4151c866b4e27957d372a8685b",
+  "verification": "23 Dec 2026: 32 local regression suites, corrected roster and additive capacity/cookie staged SQL (dry runs declined), no live DDL or deployment. Full parity and visual acceptance remain outstanding. See docs/ORBIT-EXTENSION-ACCEPTANCE.md.",
   "git_blob_sha1": {
     "_headers": "369b092cb77ef2b31d3baa5f8c2c9a62df5355d0",
     "admin.html": "7acf853c5668efb2bf491ef32c5528576020ec5a",
@@ -13,7 +13,7 @@
     "foreward.html": "b590785999b1904db132e2dbbf83b9754176fb82",
     "foreward.webmanifest": "967728a1f6f0448aaa11e955d3d984c15d27c914",
     "horizon.html": "ae8f648002ee16ca958a0ad4a38227548f9d7f60",
-    "index.html": "744de965717b5c55cc83008957810e35d3cb1bff",
+    "index.html": "8c26765f6705e72a0004c3a680a3925c42faa8a3",
     "mobile.html": "203718282468a469e457322d9971091e193c2b75",
     "orbit-access-r47.css": "e62b55e048fcc2de2c47201dfa76a09480c14f4f",
     "orbit-access-r47.js": "4bdc73d455439d54fd1ccdf1349f6d910082236c",
