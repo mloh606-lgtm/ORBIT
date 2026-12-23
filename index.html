@@ -599,6 +599,19 @@ html{scrollbar-gutter:stable}
 
 
 <style id="orbit-harmony">
+/* Compact operational registers. Keep every existing action visible. */
+@media(min-width:901px){
+.activity-list .activity-row{grid-template-columns:24px minmax(0,1fr) auto auto 32px;gap:10px;padding:9px 12px;border-radius:9px}
+.activity-list .activity-row .tiny-check{grid-column:5;grid-row:1;justify-self:center}
+.ch-people{grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin:8px 0}
+.ch-person{padding:7px 9px;border-radius:9px;gap:6px}
+.ch-days{gap:5px;margin:8px 0 12px}
+.ch-day{border-radius:9px}.ch-day button{padding:6px 3px;gap:2px}
+.team-grid{gap:10px}.team-card{padding:12px;border-radius:10px;box-shadow:none}
+.team-card-footer{margin-top:8px;padding-top:8px}
+.team-card .jar-card{padding:8px;margin-top:8px}
+}
+
 /* Harmony structural density: retain all seven views and their accessible names. */
 .perspective-nav{display:flex!important;flex-wrap:wrap;gap:5px!important;margin-block:8px 12px!important}
 .perspective-nav .perspective-tab{flex:1 1 auto;min-width:0;min-height:36px!important;padding:8px 10px!important;text-align:center;border-radius:8px}
