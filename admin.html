@@ -181,7 +181,15 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
  <form id="tenantCreate"><div class="grid"><div class="field"><label for="tenantName">Subsidiary name</label><input id="tenantName" required maxlength="100" disabled></div></div><div class="actions"><button type="submit" id="tenantCreateButton" class="primary" disabled>Create draft</button></div></form>
  <div class="tablewrap"><table><thead><tr><th>Subsidiary</th><th>Workspace status</th></tr></thead><tbody id="tenantRows"></tbody></table></div>
  </section>
- <section class="panel" data-settings="subsidiaries" hidden>
+<section class="panel" data-settings="subsidiaries access" id="assignedAuthorityPanel" hidden>
+ <div class="top"><h2 style="margin:0">Assigned Authority</h2><button type="button" id="authorityRefresh">Refresh</button></div>
+ <p class="muted small">Grant operational authority independently for each authorised subsidiary. Only verified Super Administrators can change these assignments. Existing system personas remain separate.</p>
+ <div class="notice small"><strong>FOREWARD:</strong> Access the subsidiary's executive dashboard.<br><strong>Executive Nudge:</strong> Send reminders and, where supported, request updates or verification. Standard Nudges retain the 24-hour and pending safeguards; custom messages may still be sent.<br><strong>Nudge Override:</strong> Send an urgent Nudge despite the standard safeguard; the warning remains visible. Requires Executive Nudge authority to send.<br><strong>In-tray submission:</strong> Submit requests for consideration and assignment. This does not grant routing or administrative powers.</div>
+ <div class="field"><label for="authorityScope">Subsidiary</label><select id="authorityScope"></select></div>
+ <div class="tablewrap"><table><thead><tr><th>Person</th><th>Persona</th><th>FOREWARD</th><th>Executive Nudge</th><th>Nudge Override</th><th>In-tray submission</th></tr></thead><tbody id="authorityRows"></tbody></table></div>
+ <p id="authorityStatus" role="status" aria-live="polite"></p>
+ </section>
+ <section class="panel" data-settings="legacy-executive" hidden>
  <h2>Executive appointments &amp; FOREWARD access</h2>
  <p class="muted small">FOREWARD access follows each subsidiary's CEO or COO appointment. Draft appointments do not activate access. Existing NexPipo CEO protection remains in place.</p>
  <div class="notice small" aria-label="Executive permission guide"><strong>FOREWARD access:</strong> View and act on executive information for the authorised subsidiary only.<br><strong>Executive Nudge:</strong> Send executive reminders and, where supported, request updates or verification. Standard Nudges wait if one is pending or was sent in the last 24 hours.<br><strong>Custom Nudge:</strong> A CEO or COO may send a specific written message despite that warning.<br><strong>CEO override:</strong> For urgent intervention, a CEO may send a Nudge despite the pending or 24-hour warning. Use sparingly; the warning is still shown. Ordinary activity Nudges have separate permissions.</div>
@@ -216,7 +224,7 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
  <div class="tablewrap"><table><thead><tr><th>Person</th><th>Subsidiary</th><th>Persona</th><th>Executive</th><th>Planned access</th><th>Action</th></tr></thead><tbody id="tenantMemberRows"></tbody></table></div>
  <p id="tenantFeedback" role="status" aria-live="polite" class="muted small"></p>
  </section>
- <section class="panel" data-settings="access" id="executiveMatrixPanel">
+ <section class="panel" data-settings="legacy-executive" id="executiveMatrixPanel" hidden>
  <div class="top" style="margin-bottom:7px"><div><h2 style="margin:0 0 5px">Executive authorisation</h2><p class="muted small" style="margin:0">Use the executive designation control to assign a COO in the current workspace. CEO and COO can send Foreward nudges; system personas are separate. For draft subsidiaries, use Subsidiaries.</p></div><button type="button" id="refreshExecutiveMatrix">Refresh</button></div>
  <div class="notice small" aria-label="Executive permission guide"><strong>FOREWARD access:</strong> View and act on executive information for the authorised subsidiary only.<br><strong>Executive Nudge:</strong> Send executive reminders and, where supported, request updates or verification. Standard Nudges wait if one is pending or was sent in the last 24 hours.<br><strong>Custom Nudge:</strong> A CEO or COO may send a specific written message despite that warning.<br><strong>CEO override:</strong> For urgent intervention, a CEO may send a Nudge despite the pending or 24-hour warning. Use sparingly; the warning is still shown. Ordinary activity Nudges have separate permissions.</div>
  <div class="tablewrap"><table><thead><tr><th>Member</th><th>System persona</th><th>Executive designation</th><th>Send Nudge</th><th>Action</th></tr></thead><tbody id="executiveMatrixRows"></tbody></table></div>
@@ -235,7 +243,24 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
  const cfg=window.ORBIT_CONFIG||{}, COLORS=['#7762D9','#E8954F','#26A99B','#DE6C95','#4E8DD7','#997257','#527B72','#8D6EA0'];let rosterLimit=5;
  const SITE=new URL('./',window.location.href).href;
  const $=id=>document.getElementById(id);
- let client=null,me='',members=[],editing='',executiveRows=[],executiveBusy=false;
+ let client=null,me='',members=[],editing='',executiveRows=[],executiveBusy=false; 
+ const authorityKeys=[['foreward','FOREWARD'],['executive_nudge','Executive Nudge'],['nudge_override','Nudge Override'],['intray_submit','In-tray submission']];
+ let authorityRows=[],authorityBusy=false,authorityEpoch=0;
+ function renderAuthority(){
+ const scope=$('authorityScope').value,root=$('authorityRows');root.replaceChildren();
+ for(const m of authorityRows.filter(x=>!scope||x.subsidiary_id===scope)){
+ const tr=root.insertRow();const person=tr.insertCell();person.textContent=(m.display_name||m.email)+' · '+m.subsidiary_name+(!m.verified?' (not verified)':'');tr.insertCell().textContent=m.persona;
+ for(const [key,label] of authorityKeys){const cell=tr.insertCell(),sw=document.createElement('input');sw.type='checkbox';sw.setAttribute('role','switch');sw.setAttribute('aria-label',label+' for '+(m.display_name||m.email)+' in '+m.subsidiary_name);sw.checked=m.authorities?.[key]===true;sw.disabled=!m.editable||authorityBusy;cell.append(sw);
+ sw.onchange=async()=>{const previous=m.authorities?.[key]===true,enabled=sw.checked;if(authorityBusy||!m.editable){sw.checked=previous;return}authorityBusy=true;renderAuthority();try{const {data,error}=await client.rpc('orbit_assigned_authority_v1',{p_action:'set',p_subsidiary:m.subsidiary_id,p_email:m.email,p_authority:key,p_expected:previous,p_enabled:enabled});if(error||!data?.saved)throw Error(error?.message||'Change not confirmed');m.authorities={...m.authorities,[key]:enabled};$('authorityStatus').textContent=label+' '+(enabled?'assigned':'revoked')+'.'}catch(e){$('authorityStatus').textContent=e.message||'Authority change failed.';}finally{authorityBusy=false;renderAuthority()}};
+ }
+ }
+ if(!root.rows.length){const td=root.insertRow().insertCell();td.colSpan=6;td.textContent='No eligible members in this view.'}
+ }
+ async function loadAuthority(){
+ if(authorityBusy)return;const epoch=++authorityEpoch;authorityBusy=true;const status=$('authorityStatus'),filter=$('authorityScope'),previous=filter.value;authorityRows=[];renderAuthority();status.textContent='Loading authority register…';
+ try{const {data,error}=await client.rpc('orbit_assigned_authority_v1',{p_action:'list'});if(epoch!==authorityEpoch)return;if(error||!Array.isArray(data?.rows))throw Error(error?.message||'Invalid authority register');authorityRows=data.rows;filter.replaceChildren(new Option('All subsidiaries',''));for(const [id,name] of new Map(authorityRows.map(x=>[x.subsidiary_id,x.subsidiary_name])))filter.append(new Option(name,id));filter.value=[...filter.options].some(x=>x.value===previous)?previous:'';status.textContent='Authority changes apply only to the selected person and subsidiary.';}catch(e){status.textContent=e.message||'Authority register unavailable.';}finally{authorityBusy=false;renderAuthority()}
+ }
+ 
  function escapeText(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
  function message(s,error){$('message').textContent=s||'';$('message').classList.toggle('error',!!error)}
  function access(s){executiveRows=[];$('executiveMatrixRows').replaceChildren();$('executiveMatrixFeedback').textContent='';$('adminArea').classList.add('hide');$('access').classList.remove('hide');$('accessReason').textContent=s;message('')}
@@ -424,7 +449,7 @@ const orgSkins=Object.freeze({classic:['Customers','Projects','Activities'],recr
   const {data:membership,error:membershipError}=await client.from('orbit_allowed_emails').select('role,is_active').eq('email',me).maybeSingle();
   if(membershipError||membership?.role!=='admin'||!membership.is_active)return access('Your account is not an active Orbit administrator.');
   $('access').classList.add('hide');$('adminArea').classList.remove('hide');
-  const signedInId=data.user.id;client.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||(session?.user?.id&&session.user.id!==signedInId)){tenantState=null;tenantRender();execKitEpoch++;execKitReady=false;execKitRows=[];$('execKitRows').replaceChildren();$('execKitFilter').replaceChildren();$('execKitFilter').disabled=true;access('Your session has changed. Sign in again from ORBIT.');setTimeout(()=>location.reload(),0)}});tenantInit();
+  const signedInId=data.user.id;client.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||(session?.user?.id&&session.user.id!==signedInId)){tenantState=null;tenantRender();execKitEpoch++;execKitReady=false;execKitRows=[];$('execKitRows').replaceChildren();$('execKitFilter').replaceChildren();$('execKitFilter').disabled=true;access('Your session has changed. Sign in again from ORBIT.');setTimeout(()=>location.reload(),0)}});tenantInit();$('authorityRefresh').onclick=loadAuthority;$('authorityScope').onchange=renderAuthority;loadAuthority();
   $('pipelineReset').onclick=()=>pipelineLoad(null);$('orgApplySkin').onclick=loadSkin;for(const k of ['customer','project','activity'])$('org_'+k).addEventListener('input',identifySkin);$('orgForm').addEventListener('submit',saveOrg);$('orgReload').onclick=()=>loadOrg().catch(e=>$('orgFeedback').textContent=e.message);loadOrg().catch(e=>$('orgFeedback').textContent=e.message);
   $('memberForm').addEventListener('submit',saveMember);
   $('cancelEdit').addEventListener('click',clearEdit);
