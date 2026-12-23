@@ -1,12 +1,12 @@
 {
   "release": "Control Tower R5.9E.2",
-  "orbit_release": "ORBIT unified executive appointment kit (not deployed)",
-  "source_commit": "6bb06afef471464a44edd594440fc897f9be41d4",
-  "baseline_source_commit": "38239c6e1da8efd074780f787860404f6a7d61a4",
-  "verification": "23 Dec 2026: 11 rollback database suites, 27 local regression suites, 32 runtime hashes, 25 syntax checks. Browser/staging acceptance pending.",
+  "orbit_release": "ORBIT Phase 2H acceptance hardening (not deployed)",
+  "source_commit": "4ae82b682f1e0ab790d40ed94ccfe715f73d94ee",
+  "baseline_source_commit": "b147f68be262f26477d295047bb421091565b92c",
+  "verification": "23 Dec 2026: 28 local regression suites, 32 runtime hashes, 25 syntax checks, 10 rollback database suites passed; legacy registry bootstrap staging-only; browser/staging and Juliana acceptance pending. JEV and PipoNex Ops inactive.",
   "git_blob_sha1": {
     "_headers": "369b092cb77ef2b31d3baa5f8c2c9a62df5355d0",
-    "admin.html": "fb363e2891043a741e06e7abeba40aa6fe178e91",
+    "admin.html": "602fd3bd9beef7aaeee1c409155d49008b174753",
     "favicon.ico": "b893e0f13e75933daf2f8a27626c59ead24291bf",
     "foreward-icon.svg": "cf764b4f5b39dbbbba75d7fb24f65c16ecd2b79a",
     "foreward-sw.js": "1b79dce83aa371bc3ad8298d9727b8e3fbecbb2f",
