@@ -14,7 +14,7 @@ const cfg=window.ORBIT_CONFIG,appNav=window.ORBIT_APP_NAV;if(!cfg||!window.supab
 const client=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 let epoch=0,sessionId=null,allowed=[];
 const params=new URLSearchParams(location.search),requested=params.get('subsidiary'),panel=params.get('panel');
-const validPanel=['privateFiles','projects','meetingAgenda','settings'].includes(panel);
+const validPanel=['privateFiles','projects','meetingAgenda','settings','intray','recovery'].includes(panel);
 const canExecute=a=>['active','legacy'].includes(a?.status)&&a.persona==='admin'&&['ceo','coo'].includes(a.executive_role);
 function target(a){return appNav.workspace(a.subsidiary_id)+(validPanel&&a.status==='active'?'&panel='+encodeURIComponent(panel):'')}
 function choose(a,go=false){if(!a)return;$('openSharedWorkspace').href=target(a);$('forewardLink').href=appNav.foreward(a.subsidiary_id,canExecute(a));if(go)location.replace(target(a))}

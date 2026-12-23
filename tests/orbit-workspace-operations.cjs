@@ -1,0 +1,20 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const window={};vm.runInNewContext(fs.readFileSync('orbit-workspace-operations.js','utf8'),{window});
+(async()=>{
+ let allowed=true,reply={subsidiary_id:'A'},calls=[];
+ const o={scope:{status:'active',subsidiary_id:'A'},authorized:()=>allowed,read:async()=>reply,rpc:async(n,a)=>{calls.push([n,a]);return {data:reply}}};
+ const g=window.ORBIT_WORKSPACE_OPERATIONS.gateway(o);
+ await g.read();await g.call('intray','route',{p_subsidiary:'B',p_action:'drop',p_version:0,p_revision:2});
+ assert.equal(calls[0][0],'orbit_scoped_intray_v4');assert.equal(calls[0][1].p_subsidiary,'A');assert.equal(calls[0][1].p_action,'route');assert.equal(calls[0][1].p_revision,2);
+ await g.call('recovery','preview',{p_revision:1,p_expected:2});assert.equal(calls[1][0],'orbit_scoped_recovery_v4');
+ await assert.rejects(g.call('intray','delete'),/Invalid/);
+ reply={subsidiary_id:'B'};await assert.rejects(g.read(),/mismatch/);await assert.rejects(g.call('recovery','list'),/mismatch/);
+ allowed=false;await assert.rejects(g.call('intray','list'),/changed/);
+ allowed=true;reply={subsidiary_id:'A'};o.rpc=async()=>{allowed=false;return {data:reply}};await assert.rejects(g.call('intray','list'),/changed/);
+ const sql=fs.readFileSync('db/pending/orbit_scoped_intray_recovery.sql','utf8');
+ for(const t of ['intray_requests','workspace_history'])assert(sql.includes('ALTER TABLE orbit_tenant_internal.'+t+' ENABLE ROW LEVEL SECURITY'));
+ assert(sql.includes('PRIMARY KEY(subsidiary_id,id)'));assert(sql.includes('PRIMARY KEY(subsidiary_id,revision)'));assert(sql.includes('guard_scoped_intray_links'));assert(sql.includes('FOR SHARE OF m,i'));assert(!sql.includes('UPDATE public.orbit_workspace'));
+ const index=fs.readFileSync('index.html','utf8');assert(index.includes('data-scope-panel="recovery"'));assert(index.includes("a.dataset.scopePanel='intray'"));
+ console.log('PASS scoped In-tray/Recovery gateway, stale access, request scope binding, staged SQL boundaries and shared-shell routing');
+})().catch(e=>{console.error(e);process.exitCode=1});

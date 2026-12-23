@@ -19,6 +19,7 @@
   "orbit-config.js",
   "orbit-utils-r71.js",
   "orbit-scoped-registers.js",
+  "orbit-workspace-operations.js",
   "orbit-access-r47.css",
   "orbit-access-r47.js",
   "orbit-design-r41.css",
