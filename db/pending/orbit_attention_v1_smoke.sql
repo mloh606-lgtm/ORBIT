@@ -25,7 +25,7 @@ SELECT set_config('request.jwt.claims',current_setting('orbit.test_receiver'),tr
 SET LOCAL ROLE authenticated;
 DO $$ DECLARE sid uuid:='e572a86b-aba4-422f-b404-2d28f30eb324'; rid uuid:=current_setting('orbit.test_attention_id')::uuid; r jsonb;
 BEGIN
- r:=public.orbit_attention_v1(NULL,'overview');
+ r:=public.foreward_bootstrap_v1()->'attention';
  IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(r->'records') q WHERE q->>'id'=rid::text AND q->>'attention_acknowledged_at' IS NULL) THEN RAISE EXCEPTION 'Recipient unread missing'; END IF;
  r:=public.orbit_attention_v1(sid,'acknowledge',rid,'{"version":0}');
  IF r->>'version'<>'1' THEN RAISE EXCEPTION 'Ack failed'; END IF;
