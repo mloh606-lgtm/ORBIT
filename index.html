@@ -591,7 +591,14 @@ html{scrollbar-gutter:stable}
 </style>
 <style id="orbit-completion-layout">.modal .orbit-completion-field{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:14px 0;min-width:0}.modal .orbit-completion-field label{display:block;margin:0;line-height:1.4}.modal .orbit-completion-field textarea{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-height:96px;padding:10px;margin:0;border:1px solid var(--ds-border,#d7dae6);border-radius:10px;font:inherit;resize:vertical}.modal .orbit-completion-field textarea:focus-visible{outline-offset:-3px}.modal:has(.orbit-completion-field) .modal-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}@media(max-width:590px){.modal:has(.orbit-completion-field) .modal-actions button{min-height:44px}}</style>
 <style>#orbitWorkspaceSelector{width:auto;max-width:150px;min-height:32px;padding:4px 8px;font-size:12px}.orbit-scope-name{font-size:12px;color:var(--violet);font-weight:700;white-space:normal;overflow-wrap:anywhere}#orbitWorkspaceSelector[hidden]{display:none} [data-scope-unavailable]{opacity:.55;cursor:not-allowed}@media(max-width:590px){#orbitWorkspaceSelector{max-width:130px;min-height:36px}.orbit-scope-name{max-width:120px}}</style>
-<style id="orbit-harmony-header">
+
+
+
+
+
+
+
+<style id="orbit-harmony">
 /* Shared subsidiary chrome: preserve existing navigation and responsive behaviour. */
 .orbit-ready .topbar .orbit-app-release,.orbit-ready .topbar [data-organisation-identity]{display:none!important}
 .topbar .orbit-title-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px}
@@ -599,9 +606,8 @@ html{scrollbar-gutter:stable}
 #orbitCloudTopStatus{display:inline-flex;align-items:center;gap:5px;font-size:11px;white-space:nowrap}
 #orbitWorkspaceName:not([hidden]){font-size:12px;font-weight:650}
 @media(max-width:600px){#orbitWorkspaceSelector:not([hidden]){min-height:44px}.topbar .orbit-title-line{gap:6px}}
-</style>
 
-<style id="orbit-harmony-design">
+
 /* Harmony shared visual tokens; no layout or application state changes. */
 :root{--harmony-font:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;--harmony-radius:12px;--harmony-line:#e1e2e9}
 body,button,input,select,textarea{font-family:var(--harmony-font)}
@@ -616,9 +622,8 @@ body{-webkit-font-smoothing:antialiased}
 .user-control{border-radius:10px}
 .btn:focus-visible,#orbitWorkspaceSelector:focus-visible{outline:2px solid var(--violet,#6755d5);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.btn,.user-control,#orbitWorkspaceSelector{transition:none!important}}
-</style>
 
-<style id="orbit-harmony-day">
+
 /* My Day: restrained surfaces, consistent spacing, preserved status semantics. */
 .orbit-day-shell .pulse-task{border-radius:10px;padding:10px;min-width:0}
 .orbit-day-shell .pulse-task-meta{line-height:1.45}
@@ -629,9 +634,8 @@ body{-webkit-font-smoothing:antialiased}
 .orbit-day-shell .pulse-side>.jar-pulse{min-width:0;overflow-wrap:anywhere}
 .orbit-day-shell .pulse-side>.jar-pulse img{max-width:100%;height:auto;object-fit:contain}
 @media(min-width:901px){.orbit-day-shell .pulse-side{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}}
-</style>
 
-<style id="orbit-harmony-navigation">
+
 /* Shared navigation and modal polish; retain all existing routes and actions. */
 .sidebar .nav-items{gap:3px}
 .sidebar .nav-button{border-radius:8px;line-height:1.35}
