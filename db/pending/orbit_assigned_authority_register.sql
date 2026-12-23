@@ -20,7 +20,7 @@ BEGIN
   SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.subsidiary_name,x.display_name),'[]') INTO result FROM (
    SELECT c.subsidiary_id,c.subsidiary_name,c.workspace_status,c.email,c.display_name,c.persona,c.active,
    (c.auth_user_id IS NOT NULL) verified,
-   (c.active AND c.persona='admin' AND c.auth_user_id IS NOT NULL AND (c.workspace_status='legacy' OR (c.workspace_status='active' AND EXISTS(SELECT 1 FROM orbit_tenant_internal.workspace_snapshots w WHERE w.subsidiary_id=c.subsidiary_id AND w.activated_at IS NOT NULL)))) editable,
+   (c.active AND c.persona<>'observer' AND c.auth_user_id IS NOT NULL AND (c.workspace_status='legacy' OR (c.workspace_status='active' AND EXISTS(SELECT 1 FROM orbit_tenant_internal.workspace_snapshots w WHERE w.subsidiary_id=c.subsidiary_id AND w.activated_at IS NOT NULL)))) editable,
    coalesce((SELECT jsonb_object_agg(g.authority,true) FROM orbit_tenant_internal.assigned_authority g WHERE g.subsidiary_id=c.subsidiary_id AND g.email=c.email),'{}') authorities
    FROM candidates c
   ) x;
@@ -36,11 +36,11 @@ BEGIN
  IF gate->>'can_manage' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Verified Super Admin access required' USING ERRCODE='42501';END IF;
  SELECT u.id INTO target_uid FROM auth.users u JOIN orbit_tenant_internal.subsidiaries s ON s.id=p_subsidiary
  WHERE lower(u.email)=target AND u.email_confirmed_at IS NOT NULL AND
- ((s.status='legacy' AND EXISTS(SELECT 1 FROM public.orbit_allowed_emails a WHERE a.email=target AND a.is_active AND a.role='admin'))
+ ((s.status='legacy' AND EXISTS(SELECT 1 FROM public.orbit_allowed_emails a WHERE a.email=target AND a.is_active AND a.role<>'observer'))
  OR (s.status='active' AND EXISTS(SELECT 1 FROM orbit_tenant_internal.workspace_snapshots w WHERE w.subsidiary_id=s.id AND w.activated_at IS NOT NULL)
- AND EXISTS(SELECT 1 FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=s.id AND m.email=target AND m.active AND m.persona='admin' AND m.member_slot IS NOT NULL AND i.auth_user_id=u.id)))
+ AND EXISTS(SELECT 1 FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=s.id AND m.email=target AND m.active AND m.persona<>'observer' AND m.member_slot IS NOT NULL AND i.auth_user_id=u.id)))
  FOR SHARE OF s,u;
- IF NOT FOUND THEN RAISE EXCEPTION 'Verified active administrator required' USING ERRCODE='42501';END IF;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Verified active non-observer member required' USING ERRCODE='42501';END IF;
  SELECT EXISTS(SELECT 1 FROM orbit_tenant_internal.assigned_authority g WHERE g.subsidiary_id=p_subsidiary AND g.email=target AND g.authority=p_authority) INTO current_value;
  IF current_value IS DISTINCT FROM p_expected THEN RAISE EXCEPTION 'Authority changed; refresh' USING ERRCODE='40001';END IF;
  IF p_enabled THEN
@@ -59,3 +59,17 @@ REVOKE ALL ON FUNCTION public.orbit_assigned_authority_v1(text,uuid,text,text,bo
 -- Inner gate verifies the caller on every operation. Only authenticated callers may invoke the wrapper.
 GRANT EXECUTE ON FUNCTION orbit_tenant_internal.assigned_authority_register(text,uuid,text,text,boolean,boolean) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.orbit_assigned_authority_v1(text,uuid,text,text,boolean,boolean) TO authenticated;
+
+-- Coordinated cutover only: preserve observer read-only boundary while decoupling authority from administrator persona.
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.has_assigned_authority(p_subsidiary uuid,p_authority text)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+ SELECT auth.uid() IS NOT NULL AND EXISTS (
+ SELECT 1 FROM orbit_tenant_internal.assigned_authority g
+ JOIN orbit_tenant_internal.authorized_workspaces() a ON a.subsidiary_id=g.subsidiary_id
+ JOIN auth.users u ON u.id=g.auth_user_id AND lower(u.email)=g.email AND u.email_confirmed_at IS NOT NULL
+ WHERE g.subsidiary_id=p_subsidiary AND g.authority=p_authority
+ AND g.auth_user_id=auth.uid() AND g.email=lower(auth.jwt()->>'email')
+ AND a.status IN ('legacy','active') AND a.persona<>'observer'
+ );
+$$;
+REVOKE ALL ON FUNCTION orbit_tenant_internal.has_assigned_authority(uuid,text) FROM PUBLIC,anon,authenticated;
