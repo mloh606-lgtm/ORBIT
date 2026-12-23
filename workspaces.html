@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ORBIT | Workspaces</title><link rel="icon" href="./orbit-icon.svg"><script src="./orbit-config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{font:15px/1.5 Inter,system-ui,sans-serif;color:#252a40;background:#f5f6fa;--purple:#6755d5}*{box-sizing:border-box}body{margin:0}main{max-width:960px;margin:auto;padding:24px 18px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #dfe1ea;padding-bottom:14px;margin-bottom:18px;flex-wrap:wrap}h1,h2,p{margin:0}h1{font-size:22px}h2{font-size:17px}small,p.help{color:#596174}section{background:white;border:1px solid #e3e4ec;border-radius:12px;padding:16px;margin:12px 0}label{font-weight:600;display:block;margin-bottom:4px}input,select,button,a.action{font:inherit;min-height:44px;padding:9px 12px;border:1px solid #cdd0dc;border-radius:8px;background:white;color:inherit;max-width:100%}button,a.action{cursor:pointer;font-weight:600;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}button.primary{background:var(--purple);color:white;border-color:var(--purple)}button:disabled{opacity:.55;cursor:not-allowed}input,select{width:100%;min-width:0}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #9b8df3;outline-offset:2px}.field{min-width:0}.formrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-top:12px}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.status{min-height:24px;color:#50566b;overflow-wrap:anywhere}.error{color:#a52337}.list{list-style:none;padding:0;margin:12px 0 0}.list li{display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid #e9eaf0;padding:10px 0;overflow-wrap:anywhere}.list li>div{min-width:0}.list li button{flex-shrink:0}.login{max-width:420px}.login .field{margin:12px 0}[hidden]{display:none!important}@media(max-width:480px){main{padding:12px}.formrow{grid-template-columns:1fr}.formrow button{width:100%}section{padding:12px}.list li{align-items:flex-start}h1{font-size:20px}}
+</style></head><body><main>
+<header><div><small>ORBIT · PipoNex Group</small><h1>Workspaces</h1></div><button id="signout" hidden>Sign out</button></header>
+<p id="status" class="status" role="status" aria-live="polite">Checking sign-in…</p>
+<section id="login" class="login" hidden><h2>Sign in to ORBIT</h2><form id="loginForm"><div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="username" required></div><div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div><button class="primary" type="submit">Sign in</button></form></section>
+<section id="directory" hidden><div class="field"><label for="workspace">Workspace</label><select id="workspace"></select></div><p class="help">Choose a workspace you have permission to access. Draft workspaces do not appear here.</p></section>
+<section id="legacy" hidden><h2 id="legacyName"></h2><p class="help">Continue to the existing ORBIT workspace with all current features.</p><a class="action" href="./index.html">Open ORBIT</a></section>
+<section id="pilot" hidden><header><div><small>Activity pilot</small><h2 id="scopeName"></h2></div><button id="refresh">Refresh</button></header><p id="permission" class="help"></p><form id="activityForm" hidden><div class="formrow"><div class="field"><label for="title" id="titleLabel">New activity</label><input id="title" maxlength="250" required></div><button class="primary" id="save" type="submit">Add activity</button></div><button id="cancel" type="button" hidden>Cancel edit</button></form><ul class="list" id="activities"></ul><p class="help" id="empty" hidden>No activities yet.</p></section>
+</main><script>
+(()=>{'use strict';
+const $=id=>document.getElementById(id),show=(id,yes)=>{$(id).hidden=!yes},msg=(s,error=false)=>{$('status').textContent=s;$('status').classList.toggle('error',error)};
+const cfg=window.ORBIT_CONFIG;if(!window.supabase||!cfg){msg('Unable to load sign-in. Refresh to retry.',true);return;}
+const client=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+let epoch=0,sessionId=null,allowed=[],current=null,snapshot=null,editing=null,busy=false;
+const rpc=async(name,args)=>{const {data,error}=await client.rpc(name,args);if(error)throw error;return data};
+function resetForm(){editing=null;$('title').value='';$('titleLabel').textContent='New activity';$('save').textContent='Add activity';show('cancel',false)}
+function blank(){current=null;snapshot=null;resetForm();$('activities').replaceChildren();show('pilot',false);show('legacy',false)}
+function ready(){return current?.status==='active'&&['admin','lead','pm','member'].includes(current.persona)&&Number.isInteger(current.member_slot)}
+function lock(yes){busy=yes;$('workspace').disabled=yes;$('save').disabled=yes;$('refresh').disabled=yes;$('cancel').disabled=yes;$('title').disabled=yes}
+function render(snapshotValue){
+ snapshot=snapshotValue;$('scopeName').textContent=current.name;show('pilot',true);show('activityForm',ready());$('permission').textContent=ready()?'Create your own activities or rename permitted activities. Other ORBIT modules are not enabled in this pilot.':'Read-only preview. Editing is not enabled for your membership.';
+ const list=$('activities');list.replaceChildren();const items=snapshot.payload.activities||[];show('empty',items.length===0);
+ for(const a of items){const li=document.createElement('li'),copy=document.createElement('div'),title=document.createElement('strong'),detail=document.createElement('div');title.textContent=a.title||'Untitled activity';detail.textContent=a.status||a.stage||'';copy.append(title,detail);li.append(copy);
+ if(ready()&&(current.persona!=='member'||a.createdBy==='m'+current.member_slot)){const btn=document.createElement('button');btn.type='button';btn.textContent='Rename';btn.onclick=()=>{if(busy)return;editing=a.id;$('title').value=a.title||'';$('titleLabel').textContent='Rename activity';$('save').textContent='Save name';show('cancel',true);$('title').focus()};li.append(btn)}list.append(li)}
+}
+async function selectScope(id){
+ const token=++epoch;blank();current=allowed.find(a=>a.subsidiary_id===id)||null;if(!current){msg('Choose an authorised workspace.');return;}
+ if(current.status==='legacy'){$('legacyName').textContent=current.name;show('legacy',true);msg('');return}
+ msg('Loading '+current.name+'…');lock(true);
+ try{const result=await rpc('orbit_workspace_snapshot_v1',{p_subsidiary:id});if(token!==epoch)return;if(result.subsidiary_id!==id)throw Error('Workspace mismatch');render(result);msg('');}
+ catch(e){if(token===epoch){blank();msg('Workspace unavailable. Refresh access or sign in again.',true)}}
+ finally{if(token===epoch)lock(false)}
+}
+async function start(session){
+ const token=++epoch;blank();allowed=[];sessionId=session?.user?.id||null;lock(false);show('directory',false);show('login',!sessionId);show('signout',!!sessionId);$('workspace').replaceChildren();
+ if(!sessionId){msg('Sign in to view your workspaces.');return}
+ msg('Checking workspace access…');
+ try{const list=await rpc('orbit_workspace_directory_v1');if(token!==epoch)return;allowed=Array.isArray(list)?list:[];if(!allowed.length){msg('No active workspace access. Contact your administrator.',true);return}
+ for(const a of allowed){const opt=document.createElement('option');opt.value=a.subsidiary_id;opt.textContent=a.name;$('workspace').append(opt)}
+ show('directory',true);const requested=new URLSearchParams(location.search).get('subsidiary');if(requested&&!allowed.some(a=>a.subsidiary_id===requested)){msg('Requested workspace is not authorised. Choose from your available workspaces.',true);const opt=document.createElement('option');opt.value='';opt.textContent='Choose workspace';opt.disabled=true;$('workspace').prepend(opt);$('workspace').value='';return}
+ $('workspace').value=requested||allowed.find(a=>a.status==='legacy')?.subsidiary_id||allowed[0].subsidiary_id;await selectScope($('workspace').value)
+ }catch(e){if(token===epoch)msg('Could not verify workspace access. Refresh to retry.',true)}
+}
+$('workspace').onchange=()=>{if((editing||$('title').value.trim())&&!confirm('Discard the unsaved activity title?')){$('workspace').value=current.subsidiary_id;return}selectScope($('workspace').value)};
+$('refresh').onclick=()=>{if(!busy&&(!($('title').value.trim())||confirm('Discard the unsaved activity title?')))selectScope(current.subsidiary_id)};
+$('cancel').onclick=resetForm;
+$('activityForm').onsubmit=async event=>{event.preventDefault();if(busy||!ready()||!snapshot)return;const token=epoch,id=current.subsidiary_id,title=$('title').value.trim();if(!title)return;lock(true);msg('Saving…');
+ try{const result=await rpc('orbit_subsidiary_activity_write_v1',{p_subsidiary:id,p_expected_revision:snapshot.revision,p_action:editing?'rename':'create',p_activity:editing,p_title:title});if(token!==epoch)return;if(result.subsidiary_id!==id)throw Error('Workspace mismatch');resetForm();await selectScope(id);if(current?.subsidiary_id===id&&snapshot)msg('Saved to '+current.name+'.');}
+ catch(e){if(token===epoch)msg(e.code==='40001'?'Someone changed this workspace. Refresh before retrying; your title has not been cleared.':'Could not save. Check your access and refresh before retrying.',true)}
+ finally{if(token===epoch)lock(false)}
+};
+$('loginForm').onsubmit=async e=>{e.preventDefault();const {error}=await client.auth.signInWithPassword({email:$('email').value,password:$('password').value});$('password').value='';if(error)msg('Sign-in failed. Check your credentials.',true)};
+$('signout').onclick=async()=>{if(busy)return;if($('title').value.trim()&&!confirm('Discard the unsaved activity title?'))return;await client.auth.signOut()};
+client.auth.onAuthStateChange((event,session)=>{if((session?.user?.id||null)!==sessionId||event==='SIGNED_OUT'){++epoch;blank();show('directory',false);setTimeout(()=>start(session),0)}});
+client.auth.getSession().then(({data})=>start(data?.session)).catch(()=>msg('Sign-in unavailable.',true));
+})();
+</script></body></html>
