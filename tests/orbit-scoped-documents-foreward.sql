@@ -1,0 +1,35 @@
+BEGIN;
+DO $test$
+DECLARE a uuid;b uuid;u uuid:=gen_random_uuid();v uuid:=gen_random_uuid();e text:='doc-'||u||'@example.invalid';f text:='doc-'||v||'@example.invalid';r jsonb;d uuid;up uuid;route text;aid text;old jsonb;rev bigint;blocked boolean;
+BEGIN
+ SELECT payload,revision INTO old,rev FROM public.orbit_workspace WHERE id='main';
+ INSERT INTO orbit_tenant_internal.subsidiaries(name) VALUES('Docs A '||u) RETURNING id INTO a;
+ INSERT INTO orbit_tenant_internal.subsidiaries(name) VALUES('Docs B '||u) RETURNING id INTO b;
+ INSERT INTO orbit_tenant_internal.identities(email,display_name,auth_user_id) VALUES(e,'CEO',u),(f,'Observer',v);
+ INSERT INTO orbit_tenant_internal.memberships(subsidiary_id,email,persona,executive_role,active,member_slot) VALUES(a,e,'admin','ceo',true,1),(a,f,'observer',null,true,2),(b,e,'member',null,true,1);
+ UPDATE orbit_tenant_internal.subsidiaries SET status='active' WHERE id IN(a,b);
+ UPDATE orbit_tenant_internal.workspace_snapshots SET activated_at=now() WHERE subsidiary_id IN(a,b);
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',u,'email',e,'role','authenticated')::text,true);
+ EXECUTE 'SET LOCAL ROLE authenticated';
+ r:=public.orbit_subsidiary_document_v1(a,0,'prepare',null,null,'Document','report.pdf',12,'First');d:=(r->>'document_id')::uuid;up:=(r->>'upload_id')::uuid;route:=r->>'object_path';
+ IF route NOT LIKE a::text||'/'||d::text||'/%' OR NOT orbit_tenant_internal.document_object_allowed(route,true) OR orbit_tenant_internal.document_object_allowed(route,false) OR orbit_tenant_internal.document_object_allowed(route||'/other',true) THEN RAISE EXCEPTION 'Upload path or premature read';END IF;
+ blocked:=false;BEGIN PERFORM public.orbit_subsidiary_document_v1(a,0,'finalize',d,up,null,null,null,null);EXCEPTION WHEN invalid_parameter_value THEN blocked:=true;END;IF NOT blocked THEN RAISE EXCEPTION 'Missing object finalized';END IF;
+ blocked:=false;BEGIN PERFORM public.orbit_subsidiary_document_v1(b,0,'finalize',d,up,null,null,null,null);EXCEPTION WHEN insufficient_privilege THEN blocked:=true;END;IF NOT blocked THEN RAISE EXCEPTION 'Foreign finalize';END IF;
+ blocked:=false;BEGIN PERFORM public.orbit_subsidiary_document_v1(a,0,'prepare',null,null,'Oversize','report.pdf',26214401,'');EXCEPTION WHEN invalid_parameter_value THEN blocked:=true;END;IF NOT blocked THEN RAISE EXCEPTION 'Oversize';END IF;
+ r:=public.orbit_subsidiary_activity_write_v1(a,0,'create',null,'Executive action');aid:=r->>'activity_id';
+ r:=public.foreward_subsidiary_open_activities_v1(a);
+ IF r->>'executive_role'<>'ceo' OR r->'activities'->0->>'id'<>aid OR r?'payload' OR r->'activities'->0?'notes' THEN RAISE EXCEPTION 'Executive view incorrect';END IF;
+ PERFORM public.orbit_subsidiary_nudge_v1(a,aid,'send','standard','Review');
+ IF public.foreward_subsidiary_open_activities_v1(a)->'activities'->0->>'pending'<>'true' THEN RAISE EXCEPTION 'Nudge not visible';END IF;
+ blocked:=false;BEGIN PERFORM public.foreward_subsidiary_open_activities_v1(b);EXCEPTION WHEN insufficient_privilege THEN blocked:=true;END;IF NOT blocked THEN RAISE EXCEPTION 'FOREWARD member read';END IF;
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',v,'email',f,'role','authenticated')::text,true);
+ IF orbit_tenant_internal.document_object_allowed(route,true) OR orbit_tenant_internal.document_object_allowed(route,false) THEN RAISE EXCEPTION 'Observer upload/read of unfinalized file';END IF;
+ blocked:=false;BEGIN PERFORM public.orbit_subsidiary_document_v1(a,2,'prepare',null,null,'Observer','report.pdf',12,'');EXCEPTION WHEN insufficient_privilege THEN blocked:=true;END;IF NOT blocked THEN RAISE EXCEPTION 'Observer reservation';END IF;
+ blocked:=false;BEGIN PERFORM public.foreward_subsidiary_open_activities_v1(a);EXCEPTION WHEN insufficient_privilege THEN blocked:=true;END;IF NOT blocked THEN RAISE EXCEPTION 'Observer executive read';END IF;
+ EXECUTE 'RESET ROLE';
+ IF NOT EXISTS(SELECT 1 FROM storage.buckets WHERE id='orbit-subsidiary-library' AND NOT public AND file_size_limit=26214400) OR (SELECT count(*) FROM pg_policies WHERE schemaname='storage' AND tablename='objects' AND policyname LIKE 'orbit_scoped_doc_%' AND permissive='RESTRICTIVE')<>5 THEN RAISE EXCEPTION 'Storage policy or bucket missing';END IF;
+ IF has_function_privilege('anon','public.orbit_subsidiary_document_v1(uuid,bigint,text,uuid,uuid,text,text,bigint,text)','execute') OR has_function_privilege('anon','public.foreward_subsidiary_open_activities_v1(uuid)','execute') OR has_table_privilege('authenticated','orbit_tenant_internal.document_uploads','insert') THEN RAISE EXCEPTION 'Excess grant';END IF;
+ IF (SELECT payload FROM public.orbit_workspace WHERE id='main') IS DISTINCT FROM old OR (SELECT revision FROM public.orbit_workspace WHERE id='main')<>rev THEN RAISE EXCEPTION 'Legacy modified';END IF;
+END $test$;
+ROLLBACK;
+SELECT 'PASS reservation scope, object verification guard, observer and foreign denial, restrictive storage policies, scoped executive view and Nudge, legacy parity' AS result;
