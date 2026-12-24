@@ -356,14 +356,14 @@ function acceptSession(session){
 }
 async function snapshotRequest(session,signal){
  if(!session?.access_token)throw Error('No valid sign-in session.');
- const response=await fetch(U+'/rest/v1/rpc/foreward_bootstrap_v1',{
+ const response=await fetch(U+'/rest/v1/rpc/foreward_group_overview_v1',{
   method:'POST',headers:{apikey:K,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json',Accept:'application/json'},body:'{}',cache:'no-store',signal
  });
  if(response.status===401||response.status===403){const e=Error('Your session is no longer authorised. Sign in again.');e.code='AUTH';throw e}
  if(!response.ok)throw Error('Executive connection failed (HTTP '+response.status+').');
  const s=await response.json();
- if(typeof s?.authorized!=='boolean')throw Error('Invalid executive response.');
- return s;
+ if(!Array.isArray(s?.subsidiaries))throw Error('Invalid executive response.');
+ return {authorized:s.subsidiaries.length>0,group:s};
 }
 function init(session=activeSession){
  if(initPromise)return initPromise;
@@ -385,8 +385,8 @@ function load(manual=false,session=activeSession){
   await domReady;
   if(generation!==bootGeneration||activeSession?.user?.id!==session.user.id)return false;
   if(!s.authorized){showRestricted();return false}
-  if(typeof s.legacy_authorized!=='boolean'||!Array.isArray(s.group?.subsidiaries)||!s.group.subsidiaries.length)throw Error('Invalid executive access response.');
-  groupBootData=s.group;updateAppReturn(s.group.subsidiaries,s.legacy_authorized);
+  if(!Array.isArray(s.group?.subsidiaries)||!s.group.subsidiaries.length)throw Error('Invalid executive access response.');
+  groupBootData=s.group;updateAppReturn(s.group.subsidiaries,false);
   $('forewardGroupScope').textContent='Executive access: '+s.group.subsidiaries.map(x=>x.name+' ('+String(x.executive_role).toUpperCase()+')').join(' · ');
   user=session.user;access={role:'admin',is_active:true,group_authorized:true};
   $('account').textContent=session.user.email||'';$('signOut').hidden=false;$('refreshLive').hidden=false;$('groupOverview').hidden=false;$('groupOverview').open=true;
