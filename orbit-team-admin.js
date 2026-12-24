@@ -1,5 +1,6 @@
 (()=>{'use strict';
-const $=id=>document.getElementById(id), params=new URLSearchParams(location.search), sid=params.get('subsidiary'), legacy='e572a86b-aba4-422f-b404-2d28f30eb324', roles={member:'Team Member',observer:'Observer',lead:'Team Lead',pm:'Project Manager',admin:'Administrator'};
+function mount({root=document,workspaceId=null,embedded=false}={}){
+const $=id=>root.getElementById(id), params=new URLSearchParams(location.search), sid=workspaceId||params.get('subsidiary'), legacy='e572a86b-aba4-422f-b404-2d28f30eb324', roles={member:'Team Member',observer:'Observer',lead:'Team Lead',pm:'Project Manager',admin:'Administrator'};
 let pending=[],client,model=null,editing=null,busy=false,userId,epoch=0;
 const cfg=window.ORBIT_CONFIG||{}, url=new URL('https://orbit.mloh606.workers.dev/index.html');
 if(sid&&sid!==legacy)url.searchParams.set('subsidiary',sid);$('back').href=url.href;
@@ -9,7 +10,7 @@ const rpc=async(action,details={})=>{const r=await client.rpc('orbit_team_admin_
 function render(){
  if(!model)return;const list=model.members||[];$('title').textContent=model.name+' · Team';
  $('scopeNote').textContent='Membership and personas apply only to '+model.name+'. Assigned Authority is managed separately.';
- $('governance').hidden=!model.super_admin;$('legacySettings').hidden=model.status!=='legacy';$('count').textContent='· '+list.filter(m=>m.active&&m.verified).length+' active · '+list.filter(m=>!m.verified&&!m.removed&&!pending.some(x=>x.email===m.email)).length+' awaiting registration · '+pending.length+' awaiting approval';
+ $('governance').hidden=embedded||!model.super_admin;$('legacySettings').hidden=embedded||model.status!=='legacy';$('count').textContent='· '+list.filter(m=>m.active&&m.verified).length+' active · '+list.filter(m=>!m.verified&&!m.removed&&!pending.some(x=>x.email===m.email)).length+' awaiting registration · '+pending.length+' awaiting approval';
  const rows=$('rows');rows.replaceChildren();
  for(const m of list.filter(m=>$('filter').value==='all'||m.active||pending.some(x=>x.email===m.email)||(!m.verified&&!m.removed))){
  const tr=rows.insertRow();let c=tr.insertCell(),strong=document.createElement('strong'),small=document.createElement('small');strong.textContent=pending.find(x=>x.email===m.email)?.display_name||m.display_name;small.textContent=m.email;c.append(strong,small);if(m.member_slot){const slot=document.createElement('small');slot.textContent='Slot '+m.member_slot;c.append(slot)}
@@ -36,5 +37,8 @@ async function mutate(action,m,extra={}){if(busy)return;const details=m?{email:m
  $('form').onsubmit=e=>{e.preventDefault();if(editing)mutate('persona',editing,{persona:$('persona').value});else mutate('add',null,{email:$('email').value.trim(),display_name:$('display').value.trim(),persona:$('persona').value})};
  $('close').onclick=()=>$('editor').close();$('add').onclick=()=>open();$('filter').onchange=render;$('refresh').onclick=async()=>{if(busy)return;busy=true;try{await load();status('Up to date.')}catch(e){model=null;$('content').hidden=true;status(e.message,true)}finally{busy=false}};
  async function boot(){if(!sid||!/^[0-9a-f-]{36}$/i.test(sid))throw Error('Open Team from the intended workspace. No workspace was selected.');if(!cfg.url||!cfg.publishableKey||!window.supabase)throw Error('Unable to connect to ORBIT.');client=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});const r=await client.auth.getUser();if(r.error||!r.data?.user?.id)throw Error('Sign in to ORBIT first.');userId=r.data.user.id;client.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||(session?.user?.id&&session.user.id!==userId)){epoch++;model=null;$('content').hidden=true;$('editor').close();status('Session changed. Sign in again.',true)}});await load();status('Up to date.')}
- boot().catch(e=>status(e.message,true));
+ return boot().catch(e=>status(e.message,true));
+}
+window.ORBIT_TEAM_ADMIN=Object.freeze({mount});
+if(document.getElementById('editor'))mount();
 })();
