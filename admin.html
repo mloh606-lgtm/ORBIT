@@ -606,7 +606,7 @@ function configure(config){scope=config;available=new Set();nav.replaceChildren(
  for(const [heading,keys] of groups){const group=document.createElement('div');group.className='settings-group';const title=document.createElement('div');title.className='settings-group-title';title.textContent=heading;group.append(title);
  for(const key of keys){available.add(key);const b=document.createElement('button');b.type='button';b.dataset.key=key;b.textContent=labels[key];b.onclick=()=>select(key);group.append(b)}nav.append(group)}
  if(!scope.legacy&&scope.superAdmin){const group=document.createElement('div');group.className='settings-group';const title=document.createElement('div');title.className='settings-group-title';title.textContent='Original NexPipo settings';group.append(title);
- for(const key of ['commercial','editions','recording','health','deployment','integration']){const a=document.createElement('a');a.className='btn';a.href=url(legacyId,key,scope.sid);a.textContent=labels[key];group.append(a)}nav.append(group)}
+ for(const key of ['organisation','commercial','editions','access','recording','health','deployment','integration']){const a=document.createElement('a');a.className='btn';a.href=url(legacyId,key,scope.sid);a.textContent=labels[key];group.append(a)}nav.append(group)}
  select(available.has(params.get('section'))?params.get('section'):'organisation',false);
  $('orgForm').addEventListener('invalid',e=>{const part=e.target.closest('[data-settings-part]');if(part)select(part.dataset.settingsPart)},true);
 }
