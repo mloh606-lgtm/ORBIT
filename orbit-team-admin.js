@@ -1,7 +1,7 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id), params=new URLSearchParams(location.search), sid=params.get('subsidiary'), legacy='e572a86b-aba4-422f-b404-2d28f30eb324', roles={member:'Team Member',observer:'Observer',lead:'Team Lead',pm:'Project Manager',admin:'Administrator'};
 let client,model=null,editing=null,busy=false,userId,epoch=0;
-const cfg=window.ORBIT_CONFIG||{}, url=new URL('./index.html',location.href);
+const cfg=window.ORBIT_CONFIG||{}, url=new URL('https://orbit.mloh606.workers.dev/index.html');
 if(sid&&sid!==legacy)url.searchParams.set('subsidiary',sid);$('back').href=url.href;
 const status=(msg,isError=false)=>{$('status').textContent=msg;$('status').classList.toggle('error',isError)};
 const button=(label,fn,cls='')=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.className=cls;b.onclick=fn;return b};
@@ -26,7 +26,7 @@ async function copyInvite(m){try{await navigator.clipboard.writeText(inviteText(
 function open(m=null){if(busy)return;editing=m;$('editorTitle').textContent=m?m.display_name:'Add member';$('editorNote').textContent=m?(m.protected?'This account is protected. Membership changes are unavailable here.':m.email+' · '+model.name):'Access will apply only to '+model.name+'. An existing verified login can be reused.';$('dialogStatus').textContent='';$('newFields').hidden=!!m;$('email').required=!m;$('display').required=!m;
  $('email').value='';$('display').value='';$('persona').replaceChildren();for(const [k,v] of Object.entries(roles))if(k!=='admin'||model.super_admin||m?.persona==='admin')$('persona').append(new Option(v,k));$('persona').value=m?.persona||'member';
  $('personaLabel').hidden=!!m?.protected;$('save').hidden=!!m?.protected;$('save').textContent=m?'Save persona':'Add member';$('save').disabled=!!m;$('persona').onchange=()=>{$('save').disabled=!!m&&$('persona').value===m.persona};
- const actions=$('memberActions');actions.replaceChildren();if(m){actions.append(button('Copy invitation',()=>copyInvite(m)),button('Email invitation',()=>{location.href='mailto:'+encodeURIComponent(m.email)+'?subject='+encodeURIComponent('ORBIT invitation · '+model.name)+'&body='+encodeURIComponent(inviteText(m))}));if(m.active){actions.append(button('Send recovery email',async()=>{if(!confirm('Send password recovery email to '+m.email+'?'))return;const r=await client.auth.resetPasswordForEmail(m.email,{redirectTo:new URL('./reset-password.html',location.href).href});$('dialogStatus').textContent=r.error?r.error.message:'Recovery requested.'}))}
+ const actions=$('memberActions');actions.replaceChildren();if(m){actions.append(button('Copy invitation',()=>copyInvite(m)),button('Compose invitation email',()=>{location.href='mailto:'+encodeURIComponent(m.email)+'?subject='+encodeURIComponent('ORBIT invitation · '+model.name)+'&body='+encodeURIComponent(inviteText(m))}));if(m.active){actions.append(button('Send recovery email',async()=>{if(!confirm('Send password recovery email to '+m.email+'?'))return;const r=await client.auth.resetPasswordForEmail(m.email,{redirectTo:'https://orbit.mloh606.workers.dev/reset-password.html'});$('dialogStatus').textContent=r.error?r.error.message:'Recovery requested.'}))}
  if(!m.protected){actions.append(button(m.active?'Suspend':'Reinstate',()=>mutate(m.active?'suspend':'reinstate',m)),button('Remove',()=>mutate('remove',m),'danger'))}}
  $('editor').showModal();
 }
