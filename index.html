@@ -1559,7 +1559,7 @@ function cloudEmpty(){
 function openScopedPanel(panel){
  if(cloudWriting||(cloudReady&&!cloudMatchesBase(data,cloudBase))){orbitActionAlert('Please finish cloud sync before switching applications.');return}
  if(document.getElementById('activeForm')&&!confirm('Discard unsaved changes and open the register?'))return;
- if(panel==='settings'){location.assign('./admin.html?section=subsidiaries');return}
+ if(panel==='settings'){location.assign('./team.html?subsidiary='+encodeURIComponent(selectedScope.subsidiary_id));return}
  const scope={...selectedScope},epoch=cloudAuthEpoch;
  const authorized=()=>cloudReady&&cloudAuthEpoch===epoch&&selectedScope?.subsidiary_id===scope.subsidiary_id;
  const operations=['intray','recovery'].includes(panel);
