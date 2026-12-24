@@ -1057,7 +1057,7 @@ state.pulseFilter='all';
 function pulseFilterMatch(a,date,filter){return filter==='all'||(filter==='attention'&&(a.blocked||a.priority==='Critical'))||(filter==='overdue'&&Boolean(a.date)&&a.date<date)}
 let onboardingSignalCache={key:'',at:0,rows:[],error:false,busy:false};
 function refreshOnboardingSignals(){
- if(!cloudReady||!cloudIsAdmin||!selectedScope)return;
+ if(document.hidden||!cloudReady||!cloudIsAdmin||!selectedScope)return;
  const sid=selectedScope.subsidiary_id,key=cloudAuthEpoch+':'+sid;
  if(onboardingSignalCache.key!==key)onboardingSignalCache={key,at:0,rows:[],error:false,busy:false};
  const cache=onboardingSignalCache;if(cache.busy||Date.now()-cache.at<30000)return;
@@ -1066,12 +1066,12 @@ function refreshOnboardingSignals(){
  if(onboardingSignalCache!==cache||key!==cloudAuthEpoch+':'+selectedScope?.subsidiary_id)return;
  const rows=r.error?[]:(r.data||[]).filter(x=>x.subsidiary_id===sid);
  const changed=JSON.stringify(rows)!==JSON.stringify(cache.rows)||cache.error!==Boolean(r.error);
- cache.rows=rows;cache.error=Boolean(r.error);if(changed)render(true);
- }).catch(()=>{if(onboardingSignalCache===cache){cache.error=true;render(true)}}).finally(()=>{cache.busy=false});
+ cache.rows=rows;cache.error=Boolean(r.error);if(changed&&state.view==='pulse'&&!document.querySelector('.dragging')&&!document.getElementById('activeForm'))render(true);
+ }).catch(()=>{if(onboardingSignalCache===cache){cache.error=true;if(state.view==='pulse'&&!document.querySelector('.dragging')&&!document.getElementById('activeForm'))render(true)}}).finally(()=>{cache.busy=false});
 }
 let welcomeSignalCache={key:'',at:0,rows:[],busy:false};
 function refreshWelcomeSignals(){
- if(!cloudReady||!selectedScope)return;
+ if(document.hidden||!cloudReady||!selectedScope)return;
  const sid=selectedScope.subsidiary_id,key=cloudAuthEpoch+':'+sid;
  if(welcomeSignalCache.key!==key)welcomeSignalCache={key,at:0,rows:[],busy:false};
  const cache=welcomeSignalCache;if(cache.busy||Date.now()-cache.at<30000)return;
@@ -1079,7 +1079,7 @@ function refreshWelcomeSignals(){
  cloudBoundRequest(cloudClient.rpc('orbit_workspace_welcomes_v1')).then(r=>{
  if(r.error||welcomeSignalCache!==cache||key!==cloudAuthEpoch+':'+selectedScope?.subsidiary_id)return;
  const rows=(r.data||[]).filter(x=>x.subsidiary_id===sid);
- if(JSON.stringify(rows)!==JSON.stringify(cache.rows)){cache.rows=rows;render(true)}
+ if(JSON.stringify(rows)!==JSON.stringify(cache.rows)){cache.rows=rows;if(state.view==='pulse'&&!document.querySelector('.dragging')&&!document.getElementById('activeForm'))render(true)}
  }).catch(()=>{}).finally(()=>{cache.busy=false});
 }
 function renderPulse(){
