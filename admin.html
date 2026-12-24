@@ -161,6 +161,45 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
 #adminArea .authority-register td select{width:100%;min-width:0;font-size:12px;padding:6px;min-height:34px}
 #adminArea .authority-register td button{max-width:100%;min-width:0;padding:7px 9px;font-size:12px;white-space:normal}
 }
+</style><style id="orbit-governance-design-system">
+/* Shared governance presentation; no changes to application behaviour. */
+.shell{width:100%;max-width:1600px;box-sizing:border-box;padding:20px 24px 40px}
+#adminArea,#adminArea *{box-sizing:border-box}
+#adminArea .panel{padding:20px;border-radius:10px;margin-bottom:12px;min-width:0}
+#adminArea .panel h2{font-size:17px;line-height:1.35;letter-spacing:-.2px;margin:0 0 8px}
+#adminArea .panel h3{font-size:14px;line-height:1.4;margin:16px 0 8px}
+#adminArea .panel p{font-size:13px;line-height:1.5;margin-bottom:12px;overflow-wrap:anywhere}
+#adminArea .grid{gap:12px;align-items:start}
+#adminArea .field{gap:5px;margin-bottom:8px}
+#adminArea .field label{font-size:12px;font-weight:650;line-height:1.4}
+#adminArea .field :is(input,select,textarea){width:100%;max-width:100%;min-width:0}
+#adminArea .panel :is(button,.btn){border-radius:7px;line-height:1.3;min-height:34px}
+#adminArea .panel .actions>button,#adminArea .panel .actions>a.btn{flex:0 1 auto}
+#adminArea .panel .actions{align-items:center;gap:8px}
+#adminArea .panel .tablewrap{max-width:100%;min-width:0;margin:8px 0 12px}
+#adminArea .panel th{font-size:10px;line-height:1.4;letter-spacing:.045em;background:rgba(120,120,150,.055)}
+#adminArea .panel td{font-size:13px;line-height:1.4}
+#adminArea .panel :is(td,th){vertical-align:middle}
+#adminArea .panel td:last-child{min-width:0}
+#adminArea .panel td :is(select,input,button){max-width:100%}
+#adminArea .settings-group-title{padding:8px 9px 4px}
+#adminArea .settings-nav .settings-group button{font-size:13px;line-height:1.35;padding:9px 10px}
+#adminArea .settings-nav .settings-group button[aria-current="page"]{font-weight:700}
+@media(min-width:851px){
+#adminArea:not(.hide){grid-template-columns:200px minmax(0,1fr);column-gap:16px}
+#adminArea .panel .tablewrap{overflow-x:auto}
+#adminArea .panel table{width:100%;min-width:0}
+#adminArea .panel td,#adminArea .panel th{padding:9px 8px}
+#adminArea .authority-register table{table-layout:fixed}
+}
+@media(max-width:850px){
+.shell{padding:12px 12px 28px}
+#adminArea .panel{padding:14px}
+#adminArea .panel :is(button,.btn){min-height:44px}
+#adminArea .panel .actions>button,#adminArea .panel .actions>a.btn{flex:1 1 130px}
+#adminArea .grid{grid-template-columns:minmax(0,1fr)}
+#adminArea .settings-nav .settings-group button{min-height:44px}
+}
 </style></head><body><a class="r47-skip" href="#r47-main">Skip to main content</a>
 <div class="shell" role="main" id="r47-main" tabindex="-1">
  <header class="top"><div class="brand"><b>✦</b> orbit <span class="muted small">/ GOVERNANCE</span></div><a class="btn" href="./">← Back to workspace</a></header>
