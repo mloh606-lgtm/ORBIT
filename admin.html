@@ -251,6 +251,14 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
 #settingsScope{margin-bottom:12px}
 @media(max-width:850px){#adminArea>.settings-nav{gap:8px;padding:10px}#settingsNav .settings-group>a.btn{min-height:44px;display:flex;align-items:center}#adminArea .panel .actions{align-items:stretch}}
 @media(max-width:420px){#settingsNav .settings-group button,#settingsNav .settings-group>a.btn{font-size:12px;overflow-wrap:anywhere}#settingsTeam{padding:12px!important}}
+</style><style id="orbit-settings-layout-correction">
+#adminArea:not(.hide){display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);align-items:start;gap:16px;min-width:0;max-width:100%}
+#adminArea>#settingsNav{display:flex;flex-flow:column nowrap;align-items:stretch;justify-content:flex-start;min-width:0;width:100%;box-sizing:border-box;overflow-x:hidden;overflow-y:auto}
+#settingsNav>.settings-group{display:grid;grid-template-columns:minmax(0,1fr);flex:0 0 auto;min-width:0;width:100%;box-sizing:border-box}
+#settingsNav>.settings-group>*{min-width:0;max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere}
+#adminArea>:not(#settingsNav){min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:break-word}
+#adminArea .tablewrap{max-width:100%;overflow-x:auto}
+@media(max-width:850px){#adminArea:not(.hide){grid-template-columns:minmax(0,1fr);gap:12px}#adminArea>#settingsNav{grid-column:1;grid-row:auto;position:static;max-height:none}#adminArea>:not(#settingsNav){grid-column:1;grid-row:auto}}
 </style></head><body><a class="r47-skip" href="#r47-main">Skip to main content</a>
 <div class="shell" role="main" id="r47-main" tabindex="-1">
  <header class="top"><div class="brand"><b>✦</b> orbit <span class="muted small">/ GOVERNANCE</span></div><a class="btn" id="settingsBack" href="./">← Back to workspace</a></header>
