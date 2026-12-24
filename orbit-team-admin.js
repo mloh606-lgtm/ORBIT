@@ -9,24 +9,24 @@ const rpc=async(action,details={})=>{const r=await client.rpc('orbit_team_admin_
 function render(){
  if(!model)return;const list=model.members||[];$('title').textContent=model.name+' · Team';
  $('scopeNote').textContent='Membership and personas apply only to '+model.name+'. Assigned Authority is managed separately.';
- $('governance').hidden=!model.super_admin;$('legacySettings').hidden=model.status!=='legacy';$('count').textContent='· '+list.filter(m=>m.active).length+' active';
+ $('governance').hidden=!model.super_admin;$('legacySettings').hidden=model.status!=='legacy';$('count').textContent='· '+list.filter(m=>m.active&&m.verified).length+' active · '+list.filter(m=>!m.verified&&!m.removed).length+' awaiting sign-in';
  const rows=$('rows');rows.replaceChildren();
  for(const m of list.filter(m=>$('filter').value==='all'||m.active||(!m.verified&&!m.removed))){
  const tr=rows.insertRow();let c=tr.insertCell(),strong=document.createElement('strong'),small=document.createElement('small');strong.textContent=m.display_name;small.textContent=m.email;c.append(strong,small);if(m.member_slot){const slot=document.createElement('small');slot.textContent='Slot '+m.member_slot;c.append(slot)}
  c=tr.insertCell();c.dataset.label='Persona';c.textContent=roles[m.persona]||m.persona;
- c=tr.insertCell();c.dataset.label='Status';const p=document.createElement('span');p.className='pill '+(m.active&&m.verified?'active':!m.verified&&!m.removed?'pending':'');p.textContent=m.removed?'Removed':!m.verified?'Pending sign-in':m.active?'Active':'Suspended';c.append(p);
+ c=tr.insertCell();c.dataset.label='Status';const p=document.createElement('span');p.className='pill '+(m.active&&m.verified?'active':!m.verified&&!m.removed?'pending':'');p.textContent=m.removed?'Removed':!m.verified?'Awaiting first sign-in':m.active?'Active':'Suspended';c.append(p);
  c=tr.insertCell();c.append(button(m.protected?'Details':'Manage',()=>open(m)));
  }
  if(!rows.rows.length){const c=rows.insertRow().insertCell();c.colSpan=4;c.textContent='No members to display.'}
  $('content').hidden=false;
 }
 async function load(){const n=++epoch;const r=await rpc('list');if(n!==epoch)return false;if(!r||r.id!==sid||!Array.isArray(r.members))throw Error('Invalid workspace response');model=r;render();return true}
-function inviteText(m){return 'You have been invited to '+model.name+' on ORBIT. Sign in at '+url.href+' using '+m.email+'. Choose Email sign-in link to verify your account. If access is pending, contact your workspace administrator after verification.'}
-async function copyInvite(m){try{await navigator.clipboard.writeText(inviteText(m));$('dialogStatus').textContent='Invitation copied.'}catch{prompt('Copy invitation',inviteText(m))}}
-function open(m=null){if(busy)return;editing=m;$('editorTitle').textContent=m?m.display_name:'Add member';$('editorNote').textContent=m?(m.protected?'This account is protected. Membership changes are unavailable here.':m.email+' · '+model.name):'Access will apply only to '+model.name+'. An existing verified login can be reused.';$('dialogStatus').textContent='';$('newFields').hidden=!!m;$('email').required=!m;$('display').required=!m;
+function inviteText(m){return 'Join '+model.name+' on ORBIT\n\n1. Open '+url.href+'\n2. Enter '+m.email+' and choose the email sign-in link option.\n3. Open the sign-in email from ORBIT and follow its link.\n4. If access is pending after sign-in, ask your workspace administrator to activate your membership.'}
+async function copyInvite(m){try{await navigator.clipboard.writeText(inviteText(m));$('dialogStatus').textContent='Invitation copied. Paste it into WhatsApp or another messaging app and send it to the member.'}catch{prompt('Copy invitation',inviteText(m))}}
+function open(m=null){if(busy)return;editing=m;$('editorTitle').textContent=m?m.display_name:'Add member';$('editorNote').textContent=m?(m.protected?'This account is protected. You can copy an invitation to share manually, but cannot change membership here.':m.email+' · '+model.name):'Access applies only to '+model.name+'. After adding the member, open their record and copy the invitation to share manually. No invitation email is sent automatically.';$('dialogStatus').textContent='';$('newFields').hidden=!!m;$('email').required=!m;$('display').required=!m;
  $('email').value='';$('display').value='';$('persona').replaceChildren();for(const [k,v] of Object.entries(roles))if(k!=='admin'||model.super_admin||m?.persona==='admin')$('persona').append(new Option(v,k));$('persona').value=m?.persona||'member';
  $('personaLabel').hidden=!!m?.protected;$('save').hidden=!!m?.protected;$('save').textContent=m?'Save persona':'Add member';$('save').disabled=!!m;$('persona').onchange=()=>{$('save').disabled=!!m&&$('persona').value===m.persona};
- const actions=$('memberActions');actions.replaceChildren();if(m){actions.append(button('Copy invitation',()=>copyInvite(m)),button('Compose invitation email',()=>{location.href='mailto:'+encodeURIComponent(m.email)+'?subject='+encodeURIComponent('ORBIT invitation · '+model.name)+'&body='+encodeURIComponent(inviteText(m))}));if(m.active){actions.append(button('Send recovery email',async()=>{if(!confirm('Send password recovery email to '+m.email+'?'))return;const r=await client.auth.resetPasswordForEmail(m.email,{redirectTo:'https://orbit.mloh606.workers.dev/reset-password.html'});$('dialogStatus').textContent=r.error?r.error.message:'Recovery requested.'}))}
+ const actions=$('memberActions');actions.replaceChildren();if(m){if(!m.removed)actions.append(button('Copy invitation to share',()=>copyInvite(m)));
  if(!m.protected){actions.append(button(m.active?'Suspend':'Reinstate',()=>mutate(m.active?'suspend':'reinstate',m)),button('Remove',()=>mutate('remove',m),'danger'))}}
  $('editor').showModal();
 }
