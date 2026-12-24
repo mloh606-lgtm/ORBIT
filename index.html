@@ -1591,7 +1591,7 @@ function cloudEmpty(){
 function openScopedPanel(panel){
  if(cloudWriting||(cloudReady&&!cloudMatchesBase(data,cloudBase))){orbitActionAlert('Please finish cloud sync before switching applications.');return}
  if(document.getElementById('activeForm')&&!confirm('Discard unsaved changes and open the register?'))return;
- if(panel==='settings'){location.assign('./team.html?subsidiary='+encodeURIComponent(selectedScope.subsidiary_id));return}
+ if(panel==='settings'){const sid=encodeURIComponent(selectedScope.subsidiary_id);const legacy=selectedScope.status==='legacy';showModal('Settings · '+selectedScope.name,'<div class="form-grid"><div style="grid-column:1/-1"><h3>People & access</h3><p>Manage membership, invitations and approvals for this workspace.</p><a class="btn primary" href="./team.html?subsidiary='+sid+'">Team</a></div>'+(legacy?'<div style="grid-column:1/-1"><h3>Organisation & system</h3><p>Open the existing consolidated administration settings.</p><a class="btn" href="./admin.html">Administration settings</a></div>':'')+'<div style="grid-column:1/-1"><h3>Assigned Authority & group governance</h3><p>Restricted to authorised Group Super Admins. Access is checked by the administration interface.</p><a class="btn" href="./admin.html?section=subsidiaries">Group governance</a></div></div>');return}
  const scope={...selectedScope},epoch=cloudAuthEpoch;
  const authorized=()=>cloudReady&&cloudAuthEpoch===epoch&&selectedScope?.subsidiary_id===scope.subsidiary_id;
  const operations=['intray','recovery'].includes(panel);
@@ -1645,7 +1645,7 @@ function cloudAuthForm(mode='login'){
   document.getElementById('orbitLoginForm').addEventListener('submit',async e=>{
     e.preventDefault();
     const email=document.getElementById('orbitEmail').value.trim(),password=document.getElementById('orbitPassword').value;
-    if(!password){cloudAuthMessage('Enter your password or use the email sign-in link.');return}
+    if(!password){cloudAuthMessage('Enter your password.');return}
     cloudAuthMessage('Signing in…');
     const {error}=await cloudClient.auth.signInWithPassword({email,password});
     if(error)cloudAuthMessage('Sign-in failed: '+error.message);
