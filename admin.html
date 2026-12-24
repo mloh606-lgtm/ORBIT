@@ -277,9 +277,9 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
  <div class="tablewrap"><table><thead><tr><th>Subsidiary</th><th>Workspace status</th></tr></thead><tbody id="tenantRows"></tbody></table></div>
  </section>
  <section class="panel" data-settings="subsidiaries" hidden>
- <h2>Assigned Authority</h2>
+ <h2>Assigned Authority</h2><p class="muted small">Manage L1/L2 appointments here. Standard administrators appear under Eligible for assignment, not in the assigned list.</p>
  <p class="muted small">FOREWARD access follows the assigned L1 or L2 access level in each subsidiary. Draft (setup in progress) assignments do not grant live access. Existing NexPipo L1 protection remains in place.</p>
- <div class="grid"><div class="field"><label for="execKitFilter">Subsidiary</label><select id="execKitFilter" disabled></select></div></div>
+ <div class="grid"><div class="field"><label for="execKitFilter">Subsidiary</label><select id="execKitFilter" disabled></select></div><div class="field"><label for="execKitView">Show</label><select id="execKitView"><option value="assigned">Assigned L1 / L2</option><option value="eligible">Eligible for assignment</option><option value="all">All memberships</option></select></div></div>
  <div class="tablewrap authority-register"><table><thead><tr><th>Person</th><th>Subsidiary</th><th>Persona</th><th>Access level</th><th>Membership</th><th>FOREWARD</th><th>Action</th></tr></thead><tbody id="execKitRows"></tbody></table></div>
  <dialog id="authorityManageDialog" style="width:min(420px,90vw);border:1px solid #dedbea;border-radius:12px;padding:22px"><h2 id="authorityManageTitle"></h2><div id="authorityManageBody" style="display:grid;gap:10px"></div><form method="dialog" style="margin-top:16px"><button>Close</button></form></dialog><p id="execKitStatus" role="status" aria-live="polite" class="muted small"></p>
  </section>
@@ -310,7 +310,7 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
  <div class="tablewrap"><table><thead><tr><th>Person</th><th>Subsidiary</th><th>Persona</th><th>Executive</th><th>Planned access</th><th>Action</th></tr></thead><tbody id="tenantMemberRows"></tbody></table></div>
  <p id="tenantFeedback" role="status" aria-live="polite" class="muted small"></p>
  </section>
- <section class="panel" data-settings="access" id="executiveMatrixPanel">
+ <section class="panel" id="executiveMatrixPanel" hidden style="display:none!important">
  <div class="top" style="margin-bottom:7px"><div><h2 style="margin:0 0 5px">Assigned Authority (current workspace)</h2><p class="muted small" style="margin:0">Use the access level control to assign a L2 in the current workspace. L1 and L2 can send Foreward nudges; system personas are separate. For draft subsidiaries, use Subsidiaries.</p></div><button type="button" id="refreshExecutiveMatrix">Refresh</button></div>
  <div class="tablewrap"><table><thead><tr><th>Member</th><th>System persona</th><th>Access level</th><th>Send Nudge</th><th>Action</th></tr></thead><tbody id="executiveMatrixRows"></tbody></table></div>
  <p id="executiveMatrixFeedback" role="status" aria-live="polite" class="muted small"></p>
@@ -484,8 +484,8 @@ const orgSkins=Object.freeze({classic:['Customers','Projects','Activities'],recr
  async function execKitRpc(action,extra={}){const {data,error}=await client.rpc('orbit_executive_kit_v1',{p_action:action,...extra});if(error)throw Error(error.message);return data}
  function execKitRender(){
  const host=$('execKitRows');host.replaceChildren();if(!tenantState?.can_manage||!execKitReady)return;
- const filter=$('execKitFilter').value,visible=execKitRows.filter(m=>!filter||m.subsidiary_id===filter);
- if(!visible.length){const td=host.insertRow().insertCell();td.colSpan=7;td.textContent='No memberships for this selection.';return}
+ const filter=$('execKitFilter').value,view=$('execKitView').value,visible=execKitRows.filter(m=>(!filter||m.subsidiary_id===filter)&&(view==='all'||(view==='assigned'?['ceo','coo'].includes(m.executive_role):m.editable&&m.executive_role==='none')));
+ if(!visible.length){const td=host.insertRow().insertCell();td.colSpan=7;td.textContent='No matching memberships. Use Show to view eligible administrators or all memberships.';return}
  const level=v=>v==='ceo'?'L1':v==='coo'?'L2':'Standard';
  const protectedEmails=new Set(execKitRows.filter(m=>m.workspace_status==='legacy'&&m.executive_role==='ceo').map(m=>m.email));
  // The group Super Admin register is protected by the server; obtain its exact membership flags from the register response when available.
@@ -506,8 +506,8 @@ const orgSkins=Object.freeze({classic:['Customers','Projects','Activities'],recr
  d.showModal();d.querySelector('form button').focus({preventScroll:true});
  };action.append(b);
  }}
- async function execKitLoad(){const epoch=++execKitEpoch,filter=$('execKitFilter'),prev=filter.value;execKitReady=false;execKitRows=[];filter.replaceChildren();filter.disabled=true;$('execKitRows').replaceChildren();if(!tenantState?.can_manage){$('execKitStatus').textContent='Verified Super Admin access required.';return false}$('execKitStatus').textContent='Loading appointments…';try{const d=await execKitRpc('list');if(epoch!==execKitEpoch)return false;execKitRows=Array.isArray(d.rows)?d.rows:[];filter.append(new Option('All subsidiaries',''));for(const s of tenantState.subsidiaries)filter.append(new Option(s.name,s.id));if(tenantState.subsidiaries.some(s=>s.id===prev))filter.value=prev;filter.disabled=false;execKitReady=true;execKitRender();$('execKitStatus').textContent='Only active, eligible L1 and L2 assignments enable FOREWARD.';return true}catch(e){if(epoch===execKitEpoch)$('execKitStatus').textContent='Appointment matrix unavailable: '+e.message;return false}}
- $('execKitFilter').onchange=execKitRender;
+ async function execKitLoad(){const epoch=++execKitEpoch,filter=$('execKitFilter'),prev=filter.value;execKitReady=false;execKitRows=[];filter.replaceChildren();filter.disabled=true;$('execKitRows').replaceChildren();if(!tenantState?.can_manage){$('execKitStatus').textContent='Verified Super Admin access required.';return false}$('execKitStatus').textContent='Loading appointments…';try{const d=await execKitRpc('list');if(epoch!==execKitEpoch)return false;execKitRows=Array.isArray(d.rows)?d.rows:[];filter.append(new Option('All subsidiaries',''));for(const s of tenantState.subsidiaries)filter.append(new Option(s.name,s.id));if(tenantState.subsidiaries.some(s=>s.id===prev))filter.value=prev;filter.disabled=false;execKitReady=true;execKitRender();$('execKitStatus').textContent='Change an appointment to Standard to revoke authority without removing team membership. Use All memberships for suspension or removal.';return true}catch(e){if(epoch===execKitEpoch)$('execKitStatus').textContent='Appointment matrix unavailable: '+e.message;return false}}
+ $('execKitFilter').onchange=execKitRender;$('execKitView').onchange=execKitRender;
  const setupSteps=['Company profile','Assigned Authority','People & access','Organisation','Workspace settings','FOREWARD integration','Readiness review','Review & activation'];
  let setupState=null,setupBusy=false,setupEpoch=0,setupDirty=false,setupDisplayedStep=1;
  function setupControls(){const edit=!!setupState&&setupState.status==='draft'&&!setupBusy&&tenantState?.can_manage;for(const id of ['setupNote','setupSave','setupNext','setupMember','setupSlot','setupBind'])$(id).disabled=!edit;$('setupStep').disabled=!setupState||setupBusy;$('setupTarget').disabled=setupBusy||!tenantState?.can_manage;$('setupNext').disabled=!edit||Number($('setupStep').value)>=8;$('setupBind').disabled=!edit||setupDirty||!$('setupMember').value;}
