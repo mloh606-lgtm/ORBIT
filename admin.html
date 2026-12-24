@@ -272,13 +272,13 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
  </section>
  <section class="panel" data-settings="subsidiaries" hidden>
  <h2>PipoNex Group — subsidiary setup</h2>
- <p class="muted small">NexPipo is the existing live workspace. PipoNex Ops and JEV are drafts. To add another subsidiary, enter its name and select Create draft. Drafts cannot be opened until data isolation is verified.</p>
+ <p class="muted small"><strong>Draft — setup in progress:</strong> Configure a subsidiary and prepare its membership and access levels before activation. Staff cannot open its workspace or FOREWARD until activation and data isolation checks are complete. Active workspaces are available to authorised members.</p>
  <form id="tenantCreate"><div class="grid"><div class="field"><label for="tenantName">Subsidiary name</label><input id="tenantName" required maxlength="100" disabled></div></div><div class="actions"><button type="submit" id="tenantCreateButton" class="primary" disabled>Create draft</button></div></form>
  <div class="tablewrap"><table><thead><tr><th>Subsidiary</th><th>Workspace status</th></tr></thead><tbody id="tenantRows"></tbody></table></div>
  </section>
  <section class="panel" data-settings="subsidiaries" hidden>
  <h2>Assigned Authority</h2>
- <p class="muted small">FOREWARD access follows the assigned L1 or L2 access level in each subsidiary. Draft assignments do not activate access. Existing NexPipo L1 protection remains in place.</p>
+ <p class="muted small">FOREWARD access follows the assigned L1 or L2 access level in each subsidiary. Draft (setup in progress) assignments do not grant live access. Existing NexPipo L1 protection remains in place.</p>
  <div class="grid"><div class="field"><label for="execKitFilter">Subsidiary</label><select id="execKitFilter" disabled></select></div></div>
  <div class="tablewrap authority-register"><table><thead><tr><th>Person</th><th>Subsidiary</th><th>Persona</th><th>Access level</th><th>FOREWARD access</th><th>Action</th></tr></thead><tbody id="execKitRows"></tbody></table></div>
  <p id="execKitStatus" role="status" aria-live="polite" class="muted small"></p>
@@ -472,7 +472,7 @@ const orgSkins=Object.freeze({classic:['Customers','Projects','Activities'],recr
   const t=tenantState||{},list=t.can_manage&&Array.isArray(t.subsidiaries)?t.subsidiaries:[],ms=t.can_manage&&Array.isArray(t.memberships)?t.memberships:[];
   if(!t.can_manage){$('tenantName').value='';$('tenantEmail').value='';$('tenantDisplay').value='';$('tenantPersona').value='member';$('tenantExecutive').value='';$('tenantActive').value='true';}
   $('tenantStatus').textContent=!tenantState?'Unable to verify Super Admin access. Refresh to retry.':t.can_manage?'Both Super Admin appointments confirmed. Draft setup is enabled.':(t.super_admin_count??0)+' of 2 Super Admin appointments confirmed. Only the two designated Super Admins can manage draft subsidiaries.';
-  $('tenantRows').replaceChildren();for(const s of list){const row=$('tenantRows').insertRow();row.insertCell().textContent=s.name;row.insertCell().textContent=s.status==='legacy'?'Existing live workspace':s.status==='active'?'Active workspace':'Draft — not active';}
+  $('tenantRows').replaceChildren();for(const s of list){const row=$('tenantRows').insertRow();row.insertCell().textContent=s.name;row.insertCell().textContent=s.status==='legacy'?'Existing live workspace':s.status==='active'?'Active workspace':'Draft — setup in progress';}
   const selected=$('tenantTarget').value;$('tenantTarget').replaceChildren();for(const s of list.filter(x=>x.status==='draft')){const o=document.createElement('option');o.value=s.id;o.textContent=s.name;$('tenantTarget').append(o)}if(list.some(x=>x.id===selected&&x.status==='draft'))$('tenantTarget').value=selected;
   $('tenantMemberRows').replaceChildren();for(const m of ms){const s=list.find(x=>x.id===m.subsidiary_id);if(!s||s.status!=='draft')continue;const row=$('tenantMemberRows').insertRow();for(const value of [m.display_name+' · '+m.email,s.name,m.persona,(m.executive_role==='ceo'?'L1':m.executive_role==='coo'?'L2':'Standard access')||'None',m.active?'Grant':'Revoke'])row.insertCell().textContent=value;
    const button=document.createElement('button');button.type='button';button.textContent='Edit';button.addEventListener('click',()=>{$('tenantTarget').value=m.subsidiary_id;$('tenantEmail').value=m.email;$('tenantDisplay').value=m.display_name;$('tenantPersona').value=m.persona;$('tenantExecutive').value=m.executive_role||'';$('tenantActive').value=String(m.active);$('tenantEmail').focus()});row.insertCell().append(button)}
