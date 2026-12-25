@@ -41,7 +41,7 @@ const $=id=>document.getElementById(id), h=v=>String(v??'').replace(/[&<>"']/g,c
 const COLORS=['#7762D9','#E8954F','#26A99B','#DE6C95','#4E8DD7'];
 const today=()=>{let d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const dateLabel=v=>{if(!v)return 'Not set';const d=new Date(v+'T12:00:00');return isNaN(d)?String(v):d.toLocaleDateString('en-MY',{day:'numeric',month:'short'})};
-let client,user,workspace,signedInMember='',roster=[],view='overview',customerId='',ownerId='',timer,updatedAt='',dashboardFilter='all',googleMeetings=[];
+let client,user,workspace,workspaceId='',signedInMember='',roster=[],view='overview',customerId='',ownerId='',timer,updatedAt='',dashboardFilter='all',googleMeetings=[];
 const done=a=>a.status==='Done'||a.stage==='Done';
 const cancelled=a=>a.status==='Cancelled'||a.stage==='Cancelled';
 const task=a=>['To-do','Deadline','Follow-up'].includes(a.type);
@@ -50,7 +50,7 @@ const late=a=>task(a)&&open(a)&&a.date<today();
 const blocked=a=>task(a)&&open(a)&&(a.blocked||Boolean(a.dependsOn&&workspace.activities.some(x=>x.id===a.dependsOn&&!done(x))));
 const critical=a=>task(a)&&open(a)&&['Critical','High'].includes(a.priority);
 const customerName=id=>workspace.customers.find(c=>c.id===id)?.name||(id?'Other customer':'Internal');
-const ownerName=id=>roster.find(m=>'m'+m.member_slot===id)?.display_name||workspace.members?.find(m=>m.id===id)?.name||'Unassigned';
+const ownerName=id=>roster.find(m=>m.people_id===id)?.display_name||workspace.members?.find(m=>m.id===id)?.name||'Unassigned';
 const metrics=rows=>{const tasks=rows.filter(a=>task(a)&&!cancelled(a));const completed=tasks.filter(done).length;const active=tasks.filter(open);return {tasks:tasks.length,done:completed,open:active.length,late:active.filter(late).length,blocked:active.filter(blocked).length,critical:active.filter(critical).length,rate:tasks.length?Math.round(100*completed/tasks.length):null}};
 const tag=(txt,tone='')=>'<span class="pill '+tone+'">'+h(txt)+'</span>';
 const noData=text=>'<p class="empty">'+h(text)+'</p>';
@@ -84,7 +84,7 @@ function decisions(list,m){
  return '<div class="notice">Decision queue is based on recorded blockers, overdue dates and high-priority tasks. It does not calculate predicted ROI, profits or project risk scores without supporting data.</div>'+kpis(m)+'<div class="content"><div>'+card('Needs attention',taskItems(actions.slice(0,20)))+'</div><div>'+card('Review guidance','<p class="small">For each item: identify the owner, the next decision, what is preventing progress, and the next review date.</p><a class="button primary" style="display:inline-block" href="./">Open tasks in Orbit</a>')+'</div></div>';
 }
 function report(list,m){
- let byOwner=workspace.members.map((p,i)=>{let id='m'+(i+1);return {id,name:ownerName(id),color:COLORS[i],m:metrics(list.filter(a=>(a.ownerId||a.createdBy)===id))}}).filter(x=>x.m.tasks);
+ let byOwner=workspace.members.map((p,i)=>{let id=p.id;return {id,name:ownerName(id),color:p.color||COLORS[i%COLORS.length],m:metrics(list.filter(a=>(a.ownerId||a.createdBy)===id))}}).filter(x=>x.m.tasks);
  let max=Math.max(...byOwner.map(x=>x.m.open),1);
  const bars=byOwner.map(x=>'<div class="bar-line"><div class="bar-top"><span class="bar-label">'+h(x.name)+'</span><strong>'+x.m.open+' open · '+x.m.done+' done</strong></div><div class="progress"><span style="width:'+(100*x.m.open/max)+'%;background:'+x.color+'"></span></div></div>').join('')||noData('No assigned tasks to compare.');
  return '<div class="report-only"><h1>Orbit project operations report</h1><p class="small">Generated '+h(new Date().toLocaleString('en-MY'))+' from the current authorised workspace</p></div>'+kpis(m)+'<div class="content"><div class="stack">'+card('Team workload',bars)+card('Exceptions to discuss',taskItems(list.filter(a=>late(a)||blocked(a)).slice(0,15)))+'</div><div class="stack">'+card('Delivery completion',progress(m))+card('Report notes','<p class="small">Derived from saved task records and due dates. Missing targets, financial figures, service-level measures and sentiment data are not estimated.</p><div class="report-actions"><button class="button primary" id="printReport">Print / Save PDF</button><button class="button" id="exportReport">Download CSV</button></div>')+'</div></div>';
@@ -97,18 +97,20 @@ function render(){
 }
 async function reload(){
  const {data:u,error:ue}=await client.auth.getUser();if(ue||!u?.user)throw Error('Session expired. Please sign in again.');user=u.user;
- const email=String(user.email||'').toLowerCase();
- const {data:membership,error:me}=await client.from('orbit_allowed_emails').select('is_active,member_slot').eq('email',email).maybeSingle();
- if(me||!membership?.is_active)throw Error('Your email is not authorised for this workspace.');
- const results=await Promise.all([client.from('orbit_workspace').select('payload,revision,updated_at').eq('id','main').single(),client.rpc('orbit_team_roster'),client.from('orbit_google_events').select('id,title,start_at,customer_id,project_id').eq('active',true).order('start_at').limit(5000)]);
- if(results[0].error)throw Error('Workspace read failed: '+results[0].error.message);
- if(results[1].error)throw Error('Team lookup failed: '+results[1].error.message);
- signedInMember='m'+Number(membership.member_slot);workspace=results[0].data.payload;roster=results[1].data||[];googleMeetings=results[2].error?[]:results[2].data||[];
- if(!workspace||!Array.isArray(workspace.activities)||!Array.isArray(workspace.customers)||!Array.isArray(workspace.members))throw Error('Workspace data is not ready.');
- updatedAt=results[0].data.updated_at;
+ const directory=await client.rpc('orbit_workspace_directory_v1');
+ if(directory.error||!Array.isArray(directory.data))throw Error('Unable to verify workspace access.');
+ const requested=new URLSearchParams(location.search).get('subsidiary');
+ const scope=directory.data.find(x=>x.status==='legacy'&&(!requested||x.subsidiary_id===requested));
+ if(!scope)throw Error('Horizon is available only in the authorised NexPipo workspace. Open Projects in other subsidiaries.');
+ workspaceId=scope.subsidiary_id;
+ const [context,calendar]=await Promise.all([client.rpc('orbit_shared_ui_people_context_v3',{p_subsidiary:workspaceId}),client.from('orbit_google_events').select('id,title,start_at,customer_id,project_id').eq('active',true).order('start_at').limit(5000)]);
+ if(context.error||context.data?.subsidiary_id!==workspaceId||!context.data?.people_id)throw Error(context.error?.message||'Workspace read failed.');
+ signedInMember=context.data.people_id;workspace=context.data.payload;roster=context.data.roster||[];googleMeetings=calendar.error?[]:calendar.data||[];
+ if(!workspace||!Array.isArray(workspace.activities)||!Array.isArray(workspace.customers)||!Array.isArray(workspace.members)||!workspace.members.some(m=>m.id===signedInMember))throw Error('Workspace data is not ready.');
+ updatedAt=new Date().toISOString();
  const oldCustomer=customerId,oldOwner=ownerId;
  $('customerFilter').innerHTML='<option value="">All customers and internal work</option>'+workspace.customers.map(c=>'<option value="'+h(c.id)+'">'+h(c.name)+'</option>').join('');
- $('ownerFilter').innerHTML='<option value="">All owners</option>'+workspace.members.map((m,i)=>'<option value="m'+(i+1)+'">'+h(ownerName('m'+(i+1)))+'</option>').join('');
+ $('ownerFilter').innerHTML='<option value="">All owners</option>'+workspace.members.map(m=>'<option value="'+h(m.id)+'">'+h(ownerName(m.id))+'</option>').join('');
  customerId=workspace.customers.some(c=>c.id===oldCustomer)?oldCustomer:'';
  ownerId=workspace.members.some(m=>m.id===oldOwner)?oldOwner:'';
  $('customerFilter').value=customerId;$('ownerFilter').value=ownerId;render();
@@ -133,7 +135,25 @@ function openTaskDetails(a){
  $('orbitTaskDialog').classList.remove('hidden');
  if(editable)$('rescheduleForm').addEventListener('submit',async e=>{
  e.preventDefault();const due=$('newDue').value,status=$('rescheduleStatus'),btn=e.target.querySelector('button');btn.disabled=true;status.textContent='Saving…';
- try{const w=await client.from('orbit_workspace').select('payload,revision').eq('id','main').single();if(w.error)throw Error(w.error.message);const payload=w.data.payload,t=payload.activities.find(x=>x.id===a.id);if(!t||t.createdBy!==signedInMember||!open(t))throw Error('Task is no longer editable by this account.');if(!due||t.startDate&&due<t.startDate)throw Error('Due date cannot be before the start date.');if(t.date!==a.date)throw Error('Due date changed elsewhere. Close and reopen the task.');t.date=due;const result=await client.rpc('orbit_write_workspace',{p_expected_revision:w.data.revision,p_payload:payload});if(result.error)throw Error(result.error.message);await reload();$('orbitTaskDialog').classList.add('hidden')}catch(err){status.textContent=err.message;btn.disabled=false}
+ const sid=workspaceId,token=crypto.randomUUID();let acquired=false,saved=false;
+ try{
+  const lock=await client.rpc('orbit_shared_ui_lease_v2',{p_subsidiary:sid,p_activity:a.id,p_token:token,p_action:'acquire'});
+  if(lock.error||!lock.data?.acquired)throw Error(lock.error?.message||'Activity is being edited elsewhere. Try again.');
+  acquired=true;
+  const w=await client.rpc('orbit_shared_ui_people_context_v3',{p_subsidiary:sid});
+  if(w.error||w.data?.subsidiary_id!==sid||w.data?.people_id!==signedInMember)throw Error(w.error?.message||'Workspace or identity changed.');
+  const payload=w.data.payload,t=payload.activities.find(x=>x.id===a.id);
+  if(!t||t.createdBy!==signedInMember||!open(t))throw Error('Task is no longer editable by this account.');
+  if(!due||t.startDate&&due<t.startDate)throw Error('Due date cannot be before the start date.');
+  if(t.date!==a.date)throw Error('Due date changed elsewhere. Close and reopen the task.');
+  t.date=due;
+  const result=await client.rpc('orbit_shared_ui_people_write_v3',{p_subsidiary:sid,p_expected_revision:w.data.revision,p_payload:payload,p_edit_activity:a.id,p_edit_token:token});
+  if(result.error)throw Error(result.error.message);
+  saved=true;
+ }catch(err){status.textContent=err.message;btn.disabled=false}
+ finally{if(acquired)try{await client.rpc('orbit_shared_ui_lease_v2',{p_subsidiary:sid,p_activity:a.id,p_token:token,p_action:'release'})}catch(_){}}
+ if(saved){try{await reload();$('orbitTaskDialog').classList.add('hidden')}catch(err){status.textContent='Saved. Refresh the dashboard to display the current revision.';btn.disabled=false}}
+
  });
 }
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.view;render();window.scrollTo({top:0,behavior:'smooth'})}));
