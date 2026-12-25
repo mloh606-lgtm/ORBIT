@@ -563,3 +563,121 @@ CREATE OR REPLACE FUNCTION public.orbit_shared_ui_people_write_v3(p_subsidiary u
 RETURNS bigint LANGUAGE sql SET search_path='' AS $f$ SELECT orbit_tenant_internal.shared_ui_people_write(p_subsidiary,p_expected_revision,p_payload,p_edit_activity,p_edit_token) $f$;
 REVOKE ALL ON FUNCTION public.orbit_shared_ui_people_write_v3(uuid,bigint,jsonb,text,uuid) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.orbit_shared_ui_people_write_v3(uuid,bigint,jsonb,text,uuid) TO authenticated;
+
+
+-- Shared register and In-tray People ID contracts; the existing command functions retain permission, revision and lease authority.
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.scoped_intray(p_subsidiary uuid, p_action text, p_id uuid DEFAULT NULL::uuid, p_version bigint DEFAULT NULL::bigint, p_revision bigint DEFAULT NULL::bigint, p_fields jsonb DEFAULT '{}'::jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+ SET lock_timeout TO '5s'
+AS $function$
+DECLARE a record;actor record;w record;t orbit_tenant_internal.intray_requests%rowtype; mid text; lead text; co text; customer text;project text;start_on date;due_on date;title text;description text;notes text;act jsonb;newp jsonb;nextrev bigint;rows jsonb;
+BEGIN
+ SELECT * INTO a FROM orbit_tenant_internal.authorized_workspaces() x WHERE x.subsidiary_id=p_subsidiary AND x.status IN ('active','legacy');
+ IF auth.uid() IS NULL OR NOT FOUND THEN RAISE EXCEPTION 'ORBIT_SUBSIDIARY_ACCESS_DENIED' USING ERRCODE='42501';END IF;
+ PERFORM orbit_tenant_internal.shared_ui_context(p_subsidiary);
+ IF p_action='list' THEN
+  SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.created_at DESC,r.id),'[]') INTO rows FROM (SELECT q.id,q.title,q.description,q.start_date,q.due_date,q.status,q.activity_id,q.created_at,q.updated_at,q.version,q.retirement_reason FROM orbit_tenant_internal.intray_requests q WHERE q.subsidiary_id=p_subsidiary AND q.attention_activity_id IS NULL ORDER BY q.created_at DESC,q.id LIMIT 1001) r;
+  IF jsonb_array_length(rows)>1000 THEN RAISE EXCEPTION 'In-tray exceeds display limit; contact administrator';END IF;
+  RETURN jsonb_build_object('subsidiary_id',p_subsidiary,'records',rows,'can_drop',orbit_tenant_internal.has_assigned_authority(p_subsidiary,'intray_submission'),'can_route',a.persona='admin');
+ END IF;
+ IF p_action IS NULL OR p_action NOT IN ('drop','route','retire') OR p_id IS NULL OR jsonb_typeof(p_fields) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Invalid In-tray command' USING ERRCODE='22023';END IF;
+ IF a.status='legacy' THEN
+ SELECT x.role AS persona,x.member_slot,x.email INTO STRICT actor FROM (select m.email,m.active as is_active,m.persona as role,m.member_slot from orbit_tenant_internal.memberships m where m.subsidiary_id=p_subsidiary) x JOIN auth.users u ON u.id=auth.uid() AND lower(u.email)=x.email WHERE x.email=lower(auth.jwt()->>'email') AND x.is_active AND x.member_slot IS NOT NULL FOR SHARE OF x;
+ ELSE
+ SELECT * INTO STRICT actor FROM orbit_tenant_internal.activity_actor(p_subsidiary);
+ END IF;
+ IF actor.persona<>'admin' THEN RAISE EXCEPTION 'Administrator required' USING ERRCODE='42501';END IF;
+ mid:='m'||actor.member_slot;
+ -- Lock the same snapshot before request rows for every mutation, including executive drops.
+ IF a.status='legacy' THEN
+ SELECT payload,revision INTO w FROM public.orbit_workspace WHERE id='main' FOR UPDATE;
+ ELSE
+ SELECT payload,revision INTO w FROM orbit_tenant_internal.workspace_snapshots WHERE subsidiary_id=p_subsidiary AND activated_at IS NOT NULL FOR UPDATE;
+ END IF;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Workspace unavailable' USING ERRCODE='42501';END IF;
+ IF p_action='drop' THEN
+  IF NOT orbit_tenant_internal.has_assigned_authority(p_subsidiary,'intray_submission') THEN RAISE EXCEPTION 'Assigned In-tray submission authority required' USING ERRCODE='42501';END IF;
+  title:=btrim(p_fields->>'title');description:=coalesce(p_fields->>'description','');start_on:=nullif(p_fields->>'start_date','')::date;due_on:=nullif(p_fields->>'due_date','')::date;
+  IF title IS NULL OR length(title) NOT BETWEEN 1 AND 200 OR length(description)>10000 OR (start_on IS NOT NULL AND due_on IS NOT NULL AND start_on>due_on) THEN RAISE EXCEPTION 'Invalid request' USING ERRCODE='22023';END IF;
+  INSERT INTO orbit_tenant_internal.intray_requests(subsidiary_id,id,title,description,start_date,due_date,created_by) VALUES(p_subsidiary,p_id,title,description,start_on,due_on,auth.uid()) ON CONFLICT(subsidiary_id,id) DO NOTHING;
+  SELECT * INTO STRICT t FROM orbit_tenant_internal.intray_requests WHERE subsidiary_id=p_subsidiary AND id=p_id;
+  IF t.attention_activity_id IS NOT NULL OR t.created_by IS DISTINCT FROM auth.uid() OR t.title IS DISTINCT FROM title OR t.description IS DISTINCT FROM description OR t.start_date IS DISTINCT FROM start_on OR t.due_date IS DISTINCT FROM due_on THEN RAISE EXCEPTION 'Request identifier already used' USING ERRCODE='22023';END IF;
+ ELSE
+  SELECT * INTO t FROM orbit_tenant_internal.intray_requests WHERE subsidiary_id=p_subsidiary AND id=p_id AND attention_activity_id IS NULL FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Request unavailable' USING ERRCODE='42501';END IF;
+  IF p_version IS DISTINCT FROM t.version OR p_revision IS DISTINCT FROM w.revision THEN RAISE EXCEPTION 'Request or workspace changed; reload' USING ERRCODE='40001';END IF;
+  IF t.status<>'In-tray' THEN RAISE EXCEPTION 'Request already organised or retired' USING ERRCODE='22023';END IF;
+  IF p_action='retire' THEN
+   notes:=btrim(p_fields->>'reason');
+   IF NOT orbit_tenant_internal.intray_retirement_reason_valid(notes) THEN RAISE EXCEPTION 'Retirement reason required (20–2000 characters)' USING ERRCODE='22023';END IF;
+   IF a.status='legacy' THEN
+    PERFORM public.orbit_retire_request(p_id,w.revision,t.updated_at,notes,'RETIRE REQUEST');
+    SELECT * INTO STRICT t FROM orbit_tenant_internal.intray_requests WHERE subsidiary_id=p_subsidiary AND id=p_id;
+   ELSE
+   UPDATE orbit_tenant_internal.intray_requests SET status='Retired',retirement_reason=notes,retired_by=auth.uid(),version=version+1,updated_at=now() WHERE subsidiary_id=p_subsidiary AND id=p_id RETURNING * INTO t;
+   END IF;
+  ELSE
+   lead:=p_fields->>'lead';co:=coalesce(p_fields->>'co_lead','');customer:=coalesce(p_fields->>'customer','');project:=coalesce(p_fields->>'project','');start_on:=nullif(p_fields->>'start_date','')::date;due_on:=nullif(p_fields->>'due_date','')::date;notes:=coalesce(p_fields->>'notes','');
+   IF lead IS NULL OR lead=co OR NOT orbit_tenant_internal.intray_route_dates_valid(start_on,due_on) OR length(notes)>10000 THEN RAISE EXCEPTION 'Invalid assignment' USING ERRCODE='22023';END IF;
+   IF a.status='legacy' THEN
+    IF NOT EXISTS(SELECT 1 FROM (select m.email,m.active as is_active,m.persona as role,m.member_slot from orbit_tenant_internal.memberships m where m.subsidiary_id=p_subsidiary) m JOIN auth.users u ON lower(u.email)=m.email WHERE m.is_active AND m.role<>'observer' AND 'm'||m.member_slot=lead FOR SHARE OF m) OR (co<>'' AND NOT EXISTS(SELECT 1 FROM (select m.email,m.active as is_active,m.persona as role,m.member_slot from orbit_tenant_internal.memberships m where m.subsidiary_id=p_subsidiary) m JOIN auth.users u ON lower(u.email)=m.email WHERE m.is_active AND m.role<>'observer' AND 'm'||m.member_slot=co FOR SHARE OF m)) THEN RAISE EXCEPTION 'Choose active members of this subsidiary' USING ERRCODE='42501';END IF;
+   ELSE
+   IF NOT EXISTS(SELECT 1 FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=p_subsidiary AND m.active AND m.persona<>'observer' AND i.auth_user_id IS NOT NULL AND 'm'||m.member_slot=lead FOR SHARE OF m,i) OR (co<>'' AND NOT EXISTS(SELECT 1 FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=p_subsidiary AND m.active AND m.persona<>'observer' AND i.auth_user_id IS NOT NULL AND 'm'||m.member_slot=co FOR SHARE OF m,i)) THEN RAISE EXCEPTION 'Choose active members of this subsidiary' USING ERRCODE='42501';END IF;
+   END IF;
+   IF customer<>'' AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(w.payload->'customers') x WHERE x->>'id'=customer) THEN RAISE EXCEPTION 'Customer unavailable' USING ERRCODE='42501';END IF;
+   
+   PERFORM orbit_tenant_internal.resolve_routing_project(w.payload,project,customer);
+   IF EXISTS(SELECT 1 FROM jsonb_array_elements(w.payload->'activities') x WHERE orbit_tenant_internal.intray_compat_link_matches(x,p_id)) THEN RAISE EXCEPTION 'Request already linked; review existing activity' USING ERRCODE='40001';END IF;
+   act:=jsonb_build_object('id','tray_'||p_id::text,'sourceIntrayId',p_id::text,'source','FOREWARD','title',t.title,'createdBy',mid,'assignedBy',mid,'ownerId',lead,'coLeadId',co,'type','To-do','date',due_on::text,'startDate',start_on::text,'time','','status','Planned','stage','To do','priority','Normal','notes',concat_ws(chr(10),nullif(t.description,''),nullif(notes,'')),'customerId',customer,'projectId',project,'createdAt',now(),'storyPoints',2,'progress',0,'sprintId','','dependsOn','','blocked',false,'location','','checklist','[]'::jsonb);
+   newp:=jsonb_set(w.payload,'{activities}',(w.payload->'activities')||jsonb_build_array(act));
+   IF pg_column_size(newp)>3000000 THEN RAISE EXCEPTION 'Workspace exceeds 3 MB';END IF;
+   IF a.status='legacy' THEN
+     nextrev:=public.orbit_write_workspace(w.revision,newp);
+   ELSE
+     nextrev:=orbit_core_adapter.persist_canonical_workspace(p_subsidiary,w.revision,orbit_core_adapter.canonical_workspace_payload(p_subsidiary,newp));
+   END IF;
+   UPDATE orbit_tenant_internal.intray_requests SET status='Organised',activity_id=act->>'id',assigned_slot=substring(lead from 2)::smallint,category='General work',organised_at=now(),version=version+1,updated_at=now() WHERE subsidiary_id=p_subsidiary AND id=p_id RETURNING * INTO t;
+  END IF;
+ END IF;
+ PERFORM 1 WHERE orbit_tenant_internal.record_subsidiary_audit(actor.email,'intray_'||p_action,jsonb_build_object('subsidiary_id',p_subsidiary,'request_id',p_id,'version',t.version));
+ RETURN jsonb_build_object('subsidiary_id',p_subsidiary,'request_id',p_id,'activity_id',t.activity_id,'version',t.version,'revision',coalesce(nextrev,w.revision));
+END $function$
+;
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.people_register_command(p_subsidiary uuid,p_revision bigint,p_collection text,p_id text,p_token uuid,p_action text,p_fields jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $f$
+DECLARE fields text[]; legacy jsonb; result jsonb;
+BEGIN
+IF auth.uid() IS NULL OR NOT EXISTS(SELECT 1 FROM orbit_tenant_internal.authorized_workspaces() x WHERE x.subsidiary_id=p_subsidiary AND x.persona<>'observer') THEN RAISE EXCEPTION 'ORBIT_REGISTER_WRITE_DENIED' USING ERRCODE='42501'; END IF;
+IF p_collection NOT IN ('meetingAgenda','projects') OR jsonb_typeof(p_fields) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Invalid register command' USING ERRCODE='22023'; END IF;
+fields:=CASE p_collection WHEN 'meetingAgenda' THEN ARRAY['assignee'] ELSE ARRAY['lead'] END;
+legacy:=orbit_core_adapter.map_legacy_event(p_subsidiary,p_fields,fields);
+result:=orbit_tenant_internal.register_command(p_subsidiary,p_revision,p_collection,p_id,p_token,p_action,legacy);
+IF jsonb_typeof(result->'record')='object' THEN
+  result:=jsonb_set(result,'{record}',orbit_core_adapter.map_event(p_subsidiary,result->'record',fields||ARRAY['createdBy','updatedBy','archivedBy']));
+END IF;
+RETURN result;
+END $f$;
+REVOKE ALL ON FUNCTION orbit_tenant_internal.people_register_command(uuid,bigint,text,text,uuid,text,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION orbit_tenant_internal.people_register_command(uuid,bigint,text,text,uuid,text,jsonb) TO authenticated;
+CREATE OR REPLACE FUNCTION public.orbit_subsidiary_people_register_v2(p_subsidiary uuid,p_revision bigint,p_collection text,p_id text,p_token uuid,p_action text,p_fields jsonb DEFAULT '{}'::jsonb)
+RETURNS jsonb LANGUAGE sql SET search_path='' AS $f$ SELECT orbit_tenant_internal.people_register_command(p_subsidiary,p_revision,p_collection,p_id,p_token,p_action,p_fields) $f$;
+REVOKE ALL ON FUNCTION public.orbit_subsidiary_people_register_v2(uuid,bigint,text,text,uuid,text,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.orbit_subsidiary_people_register_v2(uuid,bigint,text,text,uuid,text,jsonb) TO authenticated;
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.scoped_people_intray(p_subsidiary uuid,p_action text,p_id uuid,p_version bigint,p_revision bigint,p_fields jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $f$
+DECLARE legacy jsonb:=p_fields;
+BEGIN
+IF auth.uid() IS NULL OR NOT EXISTS(SELECT 1 FROM orbit_tenant_internal.authorized_workspaces() x WHERE x.subsidiary_id=p_subsidiary AND (p_action='list' OR x.persona='admin')) THEN RAISE EXCEPTION 'ORBIT_SUBSIDIARY_ACCESS_DENIED' USING ERRCODE='42501'; END IF;
+IF jsonb_typeof(p_fields) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Invalid In-tray command' USING ERRCODE='22023'; END IF;
+IF p_action='route' THEN legacy:=orbit_core_adapter.map_legacy_event(p_subsidiary,p_fields,ARRAY['lead','co_lead']); END IF;
+RETURN orbit_tenant_internal.scoped_intray(p_subsidiary,p_action,p_id,p_version,p_revision,legacy);
+END $f$;
+REVOKE ALL ON FUNCTION orbit_tenant_internal.scoped_people_intray(uuid,text,uuid,bigint,bigint,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION orbit_tenant_internal.scoped_people_intray(uuid,text,uuid,bigint,bigint,jsonb) TO authenticated;
+CREATE OR REPLACE FUNCTION public.orbit_scoped_people_intray_v5(p_subsidiary uuid,p_action text,p_id uuid DEFAULT NULL,p_version bigint DEFAULT NULL,p_revision bigint DEFAULT NULL,p_fields jsonb DEFAULT '{}'::jsonb)
+RETURNS jsonb LANGUAGE sql SET search_path='' AS $f$ SELECT orbit_tenant_internal.scoped_people_intray(p_subsidiary,p_action,p_id,p_version,p_revision,p_fields) $f$;
+REVOKE ALL ON FUNCTION public.orbit_scoped_people_intray_v5(uuid,text,uuid,bigint,bigint,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.orbit_scoped_people_intray_v5(uuid,text,uuid,bigint,bigint,jsonb) TO authenticated;

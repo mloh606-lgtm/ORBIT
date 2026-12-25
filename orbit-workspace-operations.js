@@ -1,6 +1,6 @@
 /* In-tray and Recovery use the shared ORBIT shell and authenticated workspace context. */
 (function(global){'use strict';
-const endpoints={intray:'orbit_scoped_intray_v4',recovery:'orbit_recovery_list_v5'};
+const endpoints={intray:'orbit_scoped_people_intray_v5',recovery:'orbit_recovery_list_v5'};
 const actions={intray:['list','drop','route','retire'],recovery:['list','status','settings','checkpoint','export','preview','restore','prune','clear']};
 function gateway(o){
  const sid=o.scope.subsidiary_id;
@@ -42,7 +42,7 @@ async function open(panel,o){
   if(!model.records.length)el('p','No requests yet.');
   for(const r of model.records){const s=section(r.title);const act=ctx.payload.activities.find(a=>a.id===r.activity_id);el('small',[r.status,act?.status,r.start_date,r.due_date].filter(Boolean).join(' · '),s);el('p',r.description||'',s);if(r.retirement_reason)el('p',r.retirement_reason,s);
    if(r.status!=='In-tray'||model.can_route!==true)continue;
-   const d=grid(s),members=(ctx.roster||[]).filter(m=>m.persona!=='observer'&&m.active!==false).map(m=>['m'+m.member_slot,m.display_name]),lead=field(d,'Lead','select','',[['','Select lead'],...members]),co=field(d,'Co-lead','select','',[['','None'],...members]),customer=field(d,'Customer','select','',[['','None'],...(ctx.payload.customers||[]).map(m=>[m.id,m.name||m.title||m.id])]),project=field(d,'Project','select','',[['','None'],...(ctx.payload.projects||[]).filter(p=>!['Done','Archived','Cancelled'].includes(p.status)).map(p=>[p.id,p.title])]),start=field(d,'Start date','date',r.start_date),due=field(d,'Due date','date',r.due_date),notes=field(d,'Routing notes','textarea'),reason=field(d,'Retirement reason (20+ characters)','textarea');
+   const d=grid(s),members=(ctx.roster||[]).filter(m=>m.role!=='observer'&&m.active!==false&&m.people_id).map(m=>[m.people_id,m.display_name]),lead=field(d,'Lead','select','',[['','Select lead'],...members]),co=field(d,'Co-lead','select','',[['','None'],...members]),customer=field(d,'Customer','select','',[['','None'],...(ctx.payload.customers||[]).map(m=>[m.id,m.name||m.title||m.id])]),project=field(d,'Project','select','',[['','None'],...(ctx.payload.projects||[]).filter(p=>!['Done','Archived','Cancelled'].includes(p.status)).map(p=>[p.id,p.title])]),start=field(d,'Start date','date',r.start_date),due=field(d,'Due date','date',r.due_date),notes=field(d,'Routing notes','textarea'),reason=field(d,'Retirement reason (20+ characters)','textarea');
    const bar=el('div',null,s);bar.className='toolbar';
    const common={p_id:r.id,p_version:r.version,p_revision:ctx.revision};
    button('Organise into activity',bar,()=>run(()=>g.call(panel,'route',{...common,p_fields:{lead:lead.value,co_lead:co.value,customer:customer.value,project:project.value,start_date:start.value,due_date:due.value,notes:notes.value}}),true),true);

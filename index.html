@@ -1716,7 +1716,7 @@ function openScopedPanel(panel){
  const authorized=()=>cloudReady&&cloudAuthEpoch===epoch&&selectedScope?.subsidiary_id===scope.subsidiary_id;
  const operations=['intray','recovery'].includes(panel);
  if(operations?!window.ORBIT_SCOPED_REGISTERS.close():!window.ORBIT_WORKSPACE_OPERATIONS.close())return;
- const opts={scope,client:cloudClient,authorized,rpc:(name,args)=>cloudBoundRequest(cloudClient.rpc(name,args)),read:readLegacyScope,refresh:cloudRefresh};
+ const opts={scope,client:cloudClient,authorized,rpc:(name,args)=>cloudBoundRequest(cloudClient.rpc(name,args)),read:readScope,refresh:cloudRefresh};
  const opening=operations?window.ORBIT_WORKSPACE_OPERATIONS.open(panel,opts):window.ORBIT_SCOPED_REGISTERS.open(panel,opts);
  opening.catch(()=>orbitActionAlert('Unable to open workspace register.'));
 }
@@ -1780,7 +1780,6 @@ function cloudSetData(remote){
   save();render();if(state.detailId)renderDrawer();cloudBadge();
 }
 async function readScope(){const {data:row,error}=await cloudBoundRequest(cloudClient.rpc('orbit_shared_ui_people_context_v3',{p_subsidiary:selectedScope.subsidiary_id}));if(error||row?.subsidiary_id!==selectedScope.subsidiary_id)throw Error(error?.message||'Workspace mismatch');return row}
-async function readLegacyScope(){const {data:row,error}=await cloudBoundRequest(cloudClient.rpc('orbit_shared_ui_context_v2',{p_subsidiary:selectedScope.subsidiary_id}));if(error||row?.subsidiary_id!==selectedScope.subsidiary_id)throw Error(error?.message||'Workspace mismatch');return row}
 async function cloudReadRevision(){
  if(!selectedScope)throw Error('Workspace access not confirmed');
  const {data:revision,error}=await cloudBoundRequest(cloudClient.rpc('orbit_shared_ui_revision_v2',{p_subsidiary:selectedScope.subsidiary_id}));
