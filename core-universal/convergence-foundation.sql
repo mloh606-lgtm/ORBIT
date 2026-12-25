@@ -878,7 +878,7 @@ CREATE OR REPLACE FUNCTION orbit_core_adapter.activity_deep_identity(p_sid uuid,
 DECLARE a jsonb:=orbit_core_adapter.activity_identity(p_sid,p_activity); k text; fields text[]; mapped jsonb;
 BEGIN
 IF jsonb_typeof(a->'completion')='object' THEN a:=jsonb_set(a,ARRAY['completion'],orbit_core_adapter.map_event(p_sid,a->'completion',ARRAY['by','to'])); END IF;
-FOREACH k IN ARRAY ARRAY['nudges','completionHistory','planHistory','reopenHistory','checklist','checklistHistory'] LOOP
+FOREACH k IN ARRAY ARRAY['nudges','completionHistory','planHistory','reopenHistory','checklist','checklistHistory','activityUpdates'] LOOP
 IF jsonb_typeof(a->k)='array' THEN
 fields:=CASE k WHEN 'nudges' THEN ARRAY['from','to'] WHEN 'planHistory' THEN ARRAY['by','person','planner'] ELSE ARRAY['by','to'] END;
 SELECT coalesce(jsonb_agg(orbit_core_adapter.map_event(p_sid,e,fields) ORDER BY ord),'[]'::jsonb) INTO mapped FROM jsonb_array_elements(a->k) WITH ORDINALITY z(e,ord);
@@ -904,7 +904,7 @@ CREATE OR REPLACE FUNCTION orbit_core_adapter.activity_deep_legacy_identity(p_si
 DECLARE a jsonb:=orbit_core_adapter.activity_legacy_identity(p_sid,p_activity); k text; fields text[]; mapped jsonb;
 BEGIN
 IF jsonb_typeof(a->'completion')='object' THEN a:=jsonb_set(a,ARRAY['completion'],orbit_core_adapter.map_legacy_event(p_sid,a->'completion',ARRAY['by','to'])); END IF;
-FOREACH k IN ARRAY ARRAY['nudges','completionHistory','planHistory','reopenHistory','checklist','checklistHistory'] LOOP
+FOREACH k IN ARRAY ARRAY['nudges','completionHistory','planHistory','reopenHistory','checklist','checklistHistory','activityUpdates'] LOOP
 IF jsonb_typeof(a->k)='array' THEN
 fields:=CASE k WHEN 'nudges' THEN ARRAY['from','to'] WHEN 'planHistory' THEN ARRAY['by','person','planner'] ELSE ARRAY['by','to'] END;
 SELECT coalesce(jsonb_agg(orbit_core_adapter.map_legacy_event(p_sid,e,fields) ORDER BY ord),'[]'::jsonb) INTO mapped FROM jsonb_array_elements(a->k) WITH ORDINALITY z(e,ord);
@@ -919,26 +919,42 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA orbit_core_adapter FROM PUBLIC,anon,authen
 
 -- adapters/orbit-canonical-workspace-payload.sql
 CREATE OR REPLACE FUNCTION orbit_core_adapter.canonical_workspace_payload(p_sid uuid,p_payload jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path TO '' AS $f$
-DECLARE p jsonb; c jsonb; customers jsonb:='[]';
+DECLARE p jsonb; c jsonb; customers jsonb:='[]'; collection text; records jsonb; fields text[];
 BEGIN
 p:=orbit_core_adapter.canonical_activity_payload(p_sid,p_payload);
 IF coalesce(p->>'activeUserId','')<>'' THEN p:=jsonb_set(p,'{activeUserId}',to_jsonb(orbit_core_adapter.people_id(p_sid,p->>'activeUserId'))); END IF;
 FOR c IN SELECT value FROM jsonb_array_elements(p->'customers') LOOP
 IF coalesce(c->>'relationshipOwner','')<>'' THEN c:=jsonb_set(c,'{relationshipOwner}',to_jsonb(orbit_core_adapter.people_id(p_sid,c->>'relationshipOwner'))); END IF;
 customers:=customers||jsonb_build_array(c); END LOOP;
-RETURN jsonb_set(p,'{customers}',customers);
+p:=jsonb_set(p,'{customers}',customers);
+FOREACH collection IN ARRAY ARRAY['meetingAgenda','projects'] LOOP
+IF jsonb_typeof(p->collection)='array' THEN
+fields:=CASE collection WHEN 'meetingAgenda' THEN ARRAY['assignee','createdBy','updatedBy','archivedBy'] ELSE ARRAY['lead','createdBy','updatedBy','archivedBy'] END;
+SELECT coalesce(jsonb_agg(orbit_core_adapter.map_event(p_sid,e,fields) ORDER BY ord),'[]'::jsonb) INTO records FROM jsonb_array_elements(p->collection) WITH ORDINALITY z(e,ord);
+p:=jsonb_set(p,ARRAY[collection],records);
+END IF;
+END LOOP;
+RETURN p;
 END $f$;
 REVOKE ALL ON FUNCTION orbit_core_adapter.canonical_workspace_payload(uuid,jsonb) FROM PUBLIC,anon,authenticated;
 
 -- adapters/orbit-legacy-workspace-payload.sql
 CREATE OR REPLACE FUNCTION orbit_core_adapter.legacy_workspace_payload(p_sid uuid,p_payload jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path='' AS $f$
-DECLARE p jsonb:=p_payload; a jsonb; m jsonb; c jsonb; activities jsonb:='[]'; members jsonb:='[]'; customers jsonb:='[]';
+DECLARE p jsonb:=p_payload; a jsonb; m jsonb; c jsonb; activities jsonb:='[]'; members jsonb:='[]'; customers jsonb:='[]'; collection text; records jsonb; fields text[];
 BEGIN
 FOR m IN SELECT value FROM jsonb_array_elements(p->'members') LOOP members:=members||jsonb_build_array(m||jsonb_build_object('id',orbit_core_adapter.member_slot(p_sid,m->>'id'))); END LOOP;
 FOR a IN SELECT value FROM jsonb_array_elements(p->'activities') LOOP activities:=activities||jsonb_build_array(orbit_core_adapter.activity_deep_legacy_identity(p_sid,a)); END LOOP;
 FOR c IN SELECT value FROM jsonb_array_elements(p->'customers') LOOP IF coalesce(c->>'relationshipOwner','')<>'' THEN c:=jsonb_set(c,'{relationshipOwner}',to_jsonb(orbit_core_adapter.member_slot(p_sid,c->>'relationshipOwner'))); END IF; customers:=customers||jsonb_build_array(c); END LOOP;
 IF coalesce(p->>'activeUserId','')<>'' THEN p:=jsonb_set(p,'{activeUserId}',to_jsonb(orbit_core_adapter.member_slot(p_sid,p->>'activeUserId'))); END IF;
-RETURN p||jsonb_build_object('members',members,'activities',activities,'customers',customers);
+p:=p||jsonb_build_object('members',members,'activities',activities,'customers',customers);
+FOREACH collection IN ARRAY ARRAY['meetingAgenda','projects'] LOOP
+IF jsonb_typeof(p->collection)='array' THEN
+fields:=CASE collection WHEN 'meetingAgenda' THEN ARRAY['assignee','createdBy','updatedBy','archivedBy'] ELSE ARRAY['lead','createdBy','updatedBy','archivedBy'] END;
+SELECT coalesce(jsonb_agg(orbit_core_adapter.map_legacy_event(p_sid,e,fields) ORDER BY ord),'[]'::jsonb) INTO records FROM jsonb_array_elements(p->collection) WITH ORDINALITY z(e,ord);
+p:=jsonb_set(p,ARRAY[collection],records);
+END IF;
+END LOOP;
+RETURN p;
 END $f$;
 REVOKE ALL ON FUNCTION orbit_core_adapter.legacy_workspace_payload(uuid,jsonb) FROM PUBLIC,anon,authenticated;
 

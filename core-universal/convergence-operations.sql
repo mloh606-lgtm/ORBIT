@@ -85,7 +85,7 @@ BEGIN
 PERFORM orbit_tenant_internal.validate_completion_ack(w.payload->'activities'->((pos-1)::int),a,mid);
 PERFORM orbit_tenant_internal.validate_completion_history_prefix(w.payload->'activities'->((pos-1)::int),a);
 PERFORM orbit_tenant_internal.validate_activity_provenance(w.payload,jsonb_set(w.payload,ARRAY['activities',(pos-1)::text],a,false));
-new_revision:=orbit_tenant_internal.persist_validated_workspace(p_subsidiary,w.revision,jsonb_set(w.payload,ARRAY['activities',(pos-1)::text],a,false));
+new_revision:=orbit_core_adapter.persist_canonical_workspace(p_subsidiary,w.revision,orbit_core_adapter.canonical_workspace_payload(p_subsidiary,jsonb_set(w.payload,ARRAY['activities',(pos-1)::text],a,false)));
  PERFORM 1 WHERE orbit_tenant_internal.record_subsidiary_audit(actor.email,'activity_'||p_action,jsonb_build_object('subsidiary_id',p_subsidiary,'activity_id',p_activity,'revision',new_revision));
  PERFORM 1 WHERE orbit_tenant_internal.release_edit_lease(p_subsidiary,p_activity,auth.uid(),p_token);
  RETURN jsonb_build_object('subsidiary_id',p_subsidiary,'activity_id',p_activity,'revision',new_revision);
@@ -248,7 +248,7 @@ BEGIN
   new_id:=p_id;body:=a||body||jsonb_build_object('updatedBy',mid,'updatedAt',clock_timestamp());
   w.payload:=jsonb_set(w.payload,ARRAY[p_collection,(pos-1)::text],body,false);
  END IF;
- n:=orbit_tenant_internal.persist_validated_workspace(p_subsidiary,w.revision,w.payload);
+ n:=orbit_core_adapter.persist_canonical_workspace(p_subsidiary,w.revision,orbit_core_adapter.canonical_workspace_payload(p_subsidiary,w.payload));
  PERFORM 1 WHERE orbit_tenant_internal.record_subsidiary_audit(actor.email,'register_'||p_action,jsonb_build_object('subsidiary_id',p_subsidiary,'collection',p_collection,'record_id',new_id,'revision',n));
  IF k IS NOT NULL THEN PERFORM 1 WHERE orbit_tenant_internal.release_edit_lease(p_subsidiary,k,auth.uid(),p_token);END IF;
  RETURN jsonb_build_object('subsidiary_id',p_subsidiary,'record_id',new_id,'revision',n);
@@ -378,7 +378,7 @@ IF nxt-ordinary-special IS DISTINCT FROM prev-ordinary-special THEN RAISE EXCEPT
  END LOOP;
  IF EXISTS(SELECT 1 FROM jsonb_array_elements(nextp->'activities') a WHERE coalesce(a->>'customerId','')<>'' AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(nextp->'customers') c WHERE c->>'id'=a->>'customerId')) THEN RAISE EXCEPTION 'Invalid customer reference'; END IF;
  IF nextp=oldp THEN RETURN w.revision; END IF;
- new_revision:=orbit_tenant_internal.persist_validated_workspace(p_subsidiary,w.revision,nextp);
+ new_revision:=orbit_core_adapter.persist_canonical_workspace(p_subsidiary,w.revision,orbit_core_adapter.canonical_workspace_payload(p_subsidiary,nextp));
  PERFORM 1 WHERE orbit_tenant_internal.record_subsidiary_audit(actor.email,'shared_ui_write',jsonb_build_object('subsidiary_id',p_subsidiary,'revision',new_revision));
  RETURN new_revision;
 END $function$
