@@ -110,7 +110,7 @@ function open(initial=""){
     card.append(el("strong",item.label+" · "+item.status));
     if(item.status==="connected"){
      card.append(button("Discover calendars",()=>run(async()=>{await edge(c,"orbit-google-calendar-discover",{connection:item.id});await loadAccounts()})));
-     card.append(button("Disconnect account",()=>{if(confirm("Revoke this Google connection for "+x.name+"?"))run(async()=>{const r=await edge(c,"orbit-google-oauth",{action:"revoke",connection:item.id});if(!r?.disconnected)throw Error("Disconnection not confirmed");await loadAccounts()})}));
+     card.append(button("Disconnect locally",()=>{if(confirm("Disconnect this subsidiary only? Google account consent is retained; imported appointments are preserved."))run(async()=>{const r=await rpc(c,"orbit_calendar_disconnect_v1",{p_connection:item.id});if(r!==true)throw Error("Disconnection not confirmed");await loadAccounts()})}));
     }
     for(const s of item.sources||[]){
      const line=el("div");line.style.cssText="padding:8px 0;border-top:1px solid #e5e1ee;display:flex;flex-wrap:wrap;align-items:center;gap:6px";
