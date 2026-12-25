@@ -760,3 +760,17 @@ RETURN result;
 END $f$;
 REVOKE ALL ON FUNCTION public.orbit_legacy_people_records_v2(uuid,text,integer,integer) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.orbit_legacy_people_records_v2(uuid,text,integer,integer) TO authenticated;
+
+-- Physically retire empty, disconnected numbered-slot storage. Fail closed if historical data appears.
+DO $retire_empty_slots$
+BEGIN
+  LOCK TABLE public.orbit_decisions, public.orbit_milestones, public.orbit_risks, orbit_private.orbit_intray_retired_storage IN ACCESS EXCLUSIVE MODE;
+  IF EXISTS (SELECT 1 FROM public.orbit_decisions) OR EXISTS (SELECT 1 FROM public.orbit_milestones) OR EXISTS (SELECT 1 FROM public.orbit_risks) OR EXISTS (SELECT 1 FROM orbit_private.orbit_intray_retired_storage) THEN
+    RAISE EXCEPTION 'Legacy slot retirement blocked: historical rows require reconciliation';
+  END IF;
+END $retire_empty_slots$;
+ALTER TABLE public.orbit_decisions DROP COLUMN owner_slot;
+ALTER TABLE public.orbit_milestones DROP COLUMN owner_slot;
+ALTER TABLE public.orbit_risks DROP COLUMN owner_slot;
+DROP TRIGGER bind_operational_people_identity ON orbit_private.orbit_intray_retired_storage;
+ALTER TABLE orbit_private.orbit_intray_retired_storage DROP COLUMN assigned_slot;
