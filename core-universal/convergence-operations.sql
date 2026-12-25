@@ -865,3 +865,157 @@ new.actor_people_id:=pid; RETURN new;
 END $function$
 ;
 ALTER TABLE orbit_activity_internal.events DROP COLUMN actor_slot;
+
+-- Retire physical document upload slot while retaining authenticated account and People attribution.
+LOCK TABLE orbit_tenant_internal.document_uploads IN ACCESS EXCLUSIVE MODE;
+DO $document_identity_check$ BEGIN
+IF EXISTS (SELECT 1 FROM orbit_tenant_internal.document_uploads u WHERE u.uploader_people_id IS NULL OR NOT EXISTS (SELECT 1 FROM orbit_tenant_internal.identities i JOIN orbit_tenant_internal.memberships m USING(email) WHERE i.people_id=u.uploader_people_id AND m.subsidiary_id=u.subsidiary_id AND m.member_slot=u.slot)) THEN RAISE EXCEPTION 'Document uploader People mapping unresolved'; END IF;
+END $document_identity_check$;
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.document_object_allowed(p_path text, p_write boolean)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+ SELECT auth.uid() IS NOT NULL AND EXISTS(
+ SELECT 1 FROM orbit_tenant_internal.document_uploads u
+ JOIN orbit_tenant_internal.subsidiaries s ON s.id=u.subsidiary_id AND (s.status='active' OR (s.status='legacy' AND s.name='NexPipo'))
+ JOIN orbit_tenant_internal.record_sets rs ON rs.subsidiary_id=s.id
+ JOIN orbit_tenant_internal.memberships m ON m.subsidiary_id=s.id AND m.active
+ JOIN orbit_tenant_internal.identities i ON i.email=m.email AND i.auth_user_id=auth.uid() AND i.email=lower(auth.jwt()->>'email')
+ WHERE u.object_path=p_path AND
+ CASE WHEN p_write THEN u.finalized_at IS NULL AND u.expires_at>statement_timestamp() AND u.uploader=auth.uid() AND u.uploader_people_id=i.people_id AND m.persona IN ('admin','lead','pm','member')
+ ELSE u.finalized_at IS NOT NULL AND EXISTS(SELECT 1 FROM orbit_tenant_internal.operational_records r CROSS JOIN LATERAL jsonb_array_elements(coalesce(r.body->'versions','[]')) v WHERE r.subsidiary_id=s.id AND r.collection='privateDocuments' AND r.record_id=u.document_id::text AND v->>'objectPath'=u.object_path AND (coalesce(r.body->>'visibility','Team')='Team' OR r.body->>'ownerUid'=auth.uid()::text))
+ END)
+$function$
+;
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.document_command(p_subsidiary uuid, p_revision bigint, p_action text, p_document uuid, p_upload uuid, p_title text, p_filename text, p_size bigint, p_notes text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+ SET lock_timeout TO '5s'
+AS $function$
+DECLARE actor record; actor_people_id uuid; w record; d jsonb; pos bigint; mid text; u orbit_tenant_internal.document_uploads%ROWTYPE; existing_count int; vid uuid; did uuid; path text; v jsonb; n bigint;
+BEGIN
+ SELECT * INTO STRICT actor FROM orbit_tenant_internal.universal_activity_actor(p_subsidiary);
+ SELECT revision,payload INTO w FROM orbit_tenant_internal.lock_activity_workspace(p_subsidiary);
+ IF NOT FOUND THEN RAISE EXCEPTION 'ORBIT_SUBSIDIARY_WRITE_DENIED' USING ERRCODE='42501';END IF;
+ SELECT i.people_id INTO STRICT actor_people_id FROM orbit_tenant_internal.identities i WHERE i.email=actor.email AND i.auth_user_id=auth.uid();
+ IF actor_people_id IS NULL THEN RAISE EXCEPTION 'Unbound People identity' USING ERRCODE='42501'; END IF;
+ mid:='m'||actor.member_slot;
+ IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(w.payload->'members') x WHERE x->>'id'=mid) THEN RAISE EXCEPTION 'Unbound member slot' USING ERRCODE='42501';END IF;
+ IF p_action='prepare' THEN
+  IF p_revision IS DISTINCT FROM w.revision THEN RAISE EXCEPTION 'ORBIT_REVISION_CONFLICT' USING ERRCODE='40001';END IF;
+  IF p_upload IS NOT NULL OR p_filename IS NULL OR length(p_filename) NOT BETWEEN 1 AND 250 OR p_filename~'[[:cntrl:]/]' OR position(chr(92) in p_filename)>0 OR p_size IS NULL OR p_size NOT BETWEEN 1 AND 26214400 OR p_notes IS NULL OR length(p_notes)>4000 THEN RAISE EXCEPTION 'Invalid file metadata' USING ERRCODE='22023';END IF;
+  IF p_document IS NULL THEN
+   IF p_title IS NULL OR length(btrim(p_title)) NOT BETWEEN 1 AND 250 THEN RAISE EXCEPTION 'Invalid document title' USING ERRCODE='22023';END IF;
+   did:=gen_random_uuid();existing_count:=0;
+  ELSE
+   did:=p_document;
+   SELECT x INTO d FROM jsonb_array_elements(coalesce(w.payload->'privateDocuments','[]')) x WHERE x->>'id'=did::text;
+   IF d IS NULL OR d->>'ownerUid' IS DISTINCT FROM auth.uid()::text THEN RAISE EXCEPTION 'ORBIT_DOCUMENT_WRITE_DENIED' USING ERRCODE='42501';END IF;
+   existing_count:=jsonb_array_length(coalesce(d->'versions','[]'));
+  END IF;
+  IF EXISTS(SELECT 1 FROM orbit_tenant_internal.document_uploads t WHERE t.subsidiary_id=p_subsidiary AND t.document_id=did AND t.finalized_at IS NULL AND t.expires_at>clock_timestamp()) THEN RAISE EXCEPTION 'Document upload already in progress' USING ERRCODE='55000';END IF;
+  -- Limit outstanding upload reservations per user; failed uploads expire.
+  IF (SELECT count(*) FROM orbit_tenant_internal.document_uploads t WHERE t.subsidiary_id=p_subsidiary AND t.uploader=auth.uid() AND t.finalized_at IS NULL AND t.expires_at>clock_timestamp())>=5 THEN RAISE EXCEPTION 'Too many pending uploads' USING ERRCODE='55000';END IF;
+  vid:=gen_random_uuid();path:=p_subsidiary::text||'/'||did::text||'/'||vid::text;
+  INSERT INTO orbit_tenant_internal.document_uploads(id,subsidiary_id,document_id,uploader,uploader_people_id,object_path,title,filename,size_bytes,notes,version_no,expires_at)
+  VALUES(vid,p_subsidiary,did,auth.uid(),actor_people_id,path,coalesce(d->>'title',btrim(p_title)),p_filename,p_size,p_notes,existing_count+1,clock_timestamp()+interval '15 minutes');
+  RETURN jsonb_build_object('subsidiary_id',p_subsidiary,'document_id',did,'upload_id',vid,'object_path',path,'version_no',existing_count+1);
+ ELSIF p_action='finalize' THEN
+  SELECT * INTO u FROM orbit_tenant_internal.document_uploads t WHERE t.id=p_upload AND t.subsidiary_id=p_subsidiary AND t.uploader=auth.uid() AND t.uploader_people_id=actor_people_id FOR UPDATE;
+  IF NOT FOUND OR p_document IS DISTINCT FROM u.document_id THEN RAISE EXCEPTION 'ORBIT_UPLOAD_DENIED' USING ERRCODE='42501';END IF;
+  IF u.finalized_at IS NOT NULL THEN RETURN jsonb_build_object('subsidiary_id',p_subsidiary,'document_id',u.document_id,'revision',w.revision);END IF;
+  IF p_revision IS DISTINCT FROM w.revision THEN RAISE EXCEPTION 'ORBIT_REVISION_CONFLICT' USING ERRCODE='40001';END IF;
+  IF u.expires_at<=clock_timestamp() THEN RAISE EXCEPTION 'Upload expired' USING ERRCODE='42501';END IF;
+  SELECT x.item,x.ord INTO d,pos FROM jsonb_array_elements(coalesce(w.payload->'privateDocuments','[]')) WITH ORDINALITY x(item,ord) WHERE x.item->>'id'=u.document_id::text;
+  IF u.version_no<>coalesce(jsonb_array_length(d->'versions'),0)+1 OR (d IS NOT NULL AND d->>'ownerUid' IS DISTINCT FROM auth.uid()::text) THEN RAISE EXCEPTION 'ORBIT_DOCUMENT_VERSION_CONFLICT' USING ERRCODE='40001';END IF;
+  -- Storage service, not client metadata, must confirm the object exists with the reserved size and uploader.
+  IF NOT EXISTS(SELECT 1 FROM storage.objects o WHERE o.bucket_id='orbit-subsidiary-library' AND o.name=u.object_path AND o.owner_id=auth.uid()::text AND o.metadata->>'size'=u.size_bytes::text) THEN RAISE EXCEPTION 'Uploaded file not verified' USING ERRCODE='22023';END IF;
+  v:=jsonb_build_object('id',u.id,'version',u.version_no,'filename',u.filename,'size',u.size_bytes,'notes',u.notes,'objectPath',u.object_path,'by',mid,'at',clock_timestamp());
+  IF d IS NULL THEN
+   d:=jsonb_build_object('id',u.document_id,'title',u.title,'createdBy',mid,'ownerUid',auth.uid(),'createdAt',clock_timestamp(),'visibility',u.visibility,'category','Reference','domain','General','status','Draft','versions',jsonb_build_array(v));
+   w.payload:=jsonb_set(w.payload,'{privateDocuments}',coalesce(w.payload->'privateDocuments','[]')||jsonb_build_array(d));
+  ELSE
+   d:=d||jsonb_build_object('versions',(d->'versions')||jsonb_build_array(v),'updatedAt',clock_timestamp());
+   w.payload:=jsonb_set(w.payload,ARRAY['privateDocuments',(pos-1)::text],d,false);
+  END IF;
+  n:=orbit_tenant_internal.persist_document_workspace(p_subsidiary,w.revision,w.payload);
+  UPDATE orbit_tenant_internal.document_uploads SET finalized_at=clock_timestamp() WHERE id=u.id;
+  PERFORM 1 WHERE orbit_tenant_internal.record_subsidiary_audit(actor.email,'document_version_added',jsonb_build_object('subsidiary_id',p_subsidiary,'document_id',u.document_id,'version',u.version_no,'revision',n));
+  RETURN jsonb_build_object('subsidiary_id',p_subsidiary,'document_id',u.document_id,'revision',n);
+ ELSE RAISE EXCEPTION 'Invalid document command' USING ERRCODE='22023';END IF;
+END $function$
+;
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.reset_unused_registration(p_subsidiary uuid, p_email text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO ''
+ SET lock_timeout TO '5s'
+AS $function$
+declare m orbit_tenant_internal.memberships%rowtype; r orbit_tenant_internal.onboarding_requests%rowtype; i orbit_tenant_internal.identities%rowtype; u auth.users%rowtype; mid text; actor text:=lower(auth.jwt()->>'email');
+begin
+ if auth.uid() is null or not exists(select 1 from auth.users a join orbit_tenant_internal.super_admins sa on sa.email=lower(a.email) join (select m.email,m.active as is_active,m.persona as role from orbit_tenant_internal.memberships m join orbit_tenant_internal.subsidiaries s on s.id=m.subsidiary_id where s.name='NexPipo') e on e.email=sa.email where a.id=auth.uid() and lower(a.email)=actor and a.email_confirmed_at is not null and e.is_active and e.role='admin') then raise exception 'Group Super Admin required' using errcode='42501'; end if;
+ if not exists(select 1 from orbit_tenant_internal.subsidiaries where id=p_subsidiary and status='active') or p_email=actor or exists(select 1 from orbit_tenant_internal.super_admins where email=p_email) then raise exception 'Protected account or unsupported workspace'; end if;
+ select * into r from orbit_tenant_internal.onboarding_requests where subsidiary_id=p_subsidiary and email=p_email order by requested_at desc limit 1 for update;
+ if not found then raise exception 'No registration to reset'; end if;
+ select * into m from orbit_tenant_internal.memberships where subsidiary_id=p_subsidiary and email=p_email for update;
+ if not found or m.executive_role is not null or m.member_slot is null then raise exception 'Protected assignment or invalid membership'; end if;
+ select * into i from orbit_tenant_internal.identities where email=p_email for update;
+ if not found or (i.auth_user_id is not null and i.auth_user_id<>r.auth_user_id) then raise exception 'Identity mismatch'; end if;
+ select * into u from auth.users where id=r.auth_user_id and lower(email)=p_email for update;
+ if not found or u.last_sign_in_at is not null or exists(select 1 from auth.sessions where user_id=u.id) then raise exception 'Account has been used or has changed. Suspend or remove workspace access instead.'; end if;
+ if exists(select 1 from orbit_tenant_internal.memberships where email=p_email and subsidiary_id<>p_subsidiary) or exists(select 1 from orbit_tenant_internal.identities where auth_user_id=u.id and email<>p_email) then raise exception 'Shared account. Remove workspace access only.'; end if;
+ if exists(select 1 from orbit_tenant_internal.onboarding_requests where email=p_email and (id<>r.id or auth_user_id<>u.id)) then raise exception 'Multiple registration records require review'; end if;
+ if exists(select 1 from orbit_tenant_internal.audit a where lower(a.actor)=p_email) then raise exception 'Account has an operational audit history'; end if;
+ mid:='m'||m.member_slot;
+ perform 1 from orbit_tenant_internal.workspace_snapshots where subsidiary_id=p_subsidiary for update;
+ if exists(select 1 from orbit_tenant_internal.workspace_snapshots where subsidiary_id=p_subsidiary and ((payload-'members')::text like '%'||to_jsonb(mid)::text||'%' or (payload-'members')::text like '%'||u.id::text||'%'))
+ or exists(select 1 from orbit_tenant_internal.recovery_history_read where subsidiary_id=p_subsidiary and ((payload-'members')::text like '%'||to_jsonb(mid)::text||'%' or (payload-'members')::text like '%'||u.id::text||'%'))
+ or exists(select 1 from orbit_tenant_internal.operational_records where subsidiary_id=p_subsidiary and collection<>'members' and (body::text like '%'||to_jsonb(mid)::text||'%' or body::text like '%'||u.id::text||'%'))
+ or exists(select 1 from orbit_tenant_internal.cookie_ledger cl where (cl.subsidiary_id=p_subsidiary and cl.member_id=mid) or cl.actor=u.id)
+ or exists(select 1 from orbit_tenant_internal.cookie_state where subsidiary_id=p_subsidiary and member_id=mid)
+ or exists(select 1 from orbit_tenant_internal.intray_requests where (subsidiary_id=p_subsidiary and assigned_slot=m.member_slot) or created_by=u.id or retired_by=u.id or attention_recipient=u.id)
+ or exists(select 1 from orbit_tenant_internal.document_uploads where uploader=u.id or (subsidiary_id=p_subsidiary and uploader_people_id=i.people_id))
+ or exists(select 1 from orbit_tenant_internal.unified_capacity_baselines where subsidiary_id is not null and updated_by=u.id)
+ or exists(select 1 from orbit_tenant_internal.activity_lease_read where holder_uid=u.id)
+ or exists(select 1 from storage.objects where owner_id=u.id::text)
+ then raise exception 'Member has work, storage or historical references. Remove workspace access only.'; end if;
+ -- Preserve the roster slot and persona, so a fresh invitation can be issued.
+ update orbit_tenant_internal.memberships set active=false where subsidiary_id=p_subsidiary and email=p_email;
+ update orbit_tenant_internal.identities set auth_user_id=null,official_full_name=null where email=p_email;
+ delete from orbit_tenant_internal.onboarding_invites where subsidiary_id=p_subsidiary and email=p_email;
+ delete from orbit_tenant_internal.onboarding_requests where id=r.id;
+ delete from auth.users where id=u.id and last_sign_in_at is null;
+ if not found then raise exception 'Account changed during reset'; end if;
+ PERFORM 1 WHERE orbit_tenant_internal.record_subsidiary_audit(actor,'onboarding_reset',jsonb_build_object('subsidiary_id',p_subsidiary,'email',p_email,'request_id',r.id,'previous_status',r.status,'old_auth_user_id',u.id));
+ return jsonb_build_object('saved',true,'registration_reset',true);
+end
+$function$
+;
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.bind_operational_people_identity()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE pid uuid; sid uuid; sl smallint;
+BEGIN
+IF TG_TABLE_NAME='document_uploads' THEN
+ IF TG_OP='UPDATE' THEN IF NEW.subsidiary_id=OLD.subsidiary_id AND NEW.uploader=OLD.uploader  AND OLD.uploader_people_id IS NOT NULL THEN IF NEW.uploader_people_id IS DISTINCT FROM OLD.uploader_people_id THEN RAISE EXCEPTION 'Uploader identity mismatch' USING ERRCODE='42501'; END IF; RETURN NEW; END IF; END IF;
+ SELECT i.people_id INTO pid FROM orbit_tenant_internal.identities i JOIN orbit_tenant_internal.memberships m USING(email) WHERE i.auth_user_id=NEW.uploader AND m.subsidiary_id=NEW.subsidiary_id;
+ IF pid IS NULL OR (NEW.uploader_people_id IS NOT NULL AND NEW.uploader_people_id<>pid) THEN RAISE EXCEPTION 'Uploader identity mismatch' USING ERRCODE='42501'; END IF;
+ NEW.uploader_people_id:=pid;
+ELSE
+ IF NEW.assigned_slot IS NULL THEN NEW.assigned_people_id:=NULL; RETURN NEW; END IF;
+ IF TG_TABLE_SCHEMA='orbit_private' THEN sid:='e572a86b-aba4-422f-b404-2d28f30eb324'::uuid; ELSE sid:=NEW.subsidiary_id; END IF;
+ IF TG_OP='UPDATE' THEN IF NEW.assigned_slot IS NOT DISTINCT FROM OLD.assigned_slot AND OLD.assigned_people_id IS NOT NULL THEN NEW.assigned_people_id:=OLD.assigned_people_id; RETURN NEW; END IF; END IF;
+ SELECT i.people_id INTO STRICT pid FROM orbit_tenant_internal.identities i JOIN orbit_tenant_internal.memberships m USING(email) WHERE m.subsidiary_id=sid AND m.member_slot=NEW.assigned_slot;
+ IF pid IS NULL THEN RAISE EXCEPTION 'Assignment identity missing' USING ERRCODE='42501'; END IF;
+ IF TG_OP='INSERT' AND NEW.assigned_people_id IS NOT NULL AND NEW.assigned_people_id<>pid THEN RAISE EXCEPTION 'Assignment identity mismatch' USING ERRCODE='42501'; END IF;
+ NEW.assigned_people_id:=pid;
+END IF; RETURN NEW; END $function$
+;
+ALTER TABLE orbit_tenant_internal.document_uploads DROP COLUMN slot;
