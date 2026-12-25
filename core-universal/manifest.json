@@ -1,0 +1,24 @@
+{
+  "version": "0.1.0",
+  "schema": "orbit_core",
+  "installation_order": [
+    "sql/choreography.sql",
+    "sql/choreography-identity.sql",
+    "sql/nudge.sql",
+    "sql/nudge-response.sql",
+    "sql/nudge-creation.sql",
+    "sql/activity.sql",
+    "sql/completion.sql",
+    "sql/recovery.sql",
+    "sql/leading-trail.sql",
+    "sql/operational-condition.sql",
+    "sql/capacity-condition.sql"
+  ],
+  "security": {
+    "direct_client_execution": false,
+    "identity": "canonical UUID",
+    "authorization": "trusted application adapter",
+    "persistence": "application adapter"
+  },
+  "status": "component-tested; integration pending"
+}
