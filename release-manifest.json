@@ -1,16 +1,16 @@
 {
-  "release": "ORBIT Core 3.0 F19",
-  "orbit_release": "Universal Capacity and Work Perspectives",
-  "source_commit": "3a6d60357de3f3234bf9005f91bdfd39e8ad91cb",
-  "baseline_source_commit": "0287d22c7feb789a83dd8f96498f5030f51aa494",
-  "verification": "18 rollback-safe database checks passed. Source comparison confirms only index.html runtime changed. Executable frontend regression and owner browser UAT pending.",
+  "release": "ORBIT Core 3.0 F20",
+  "orbit_release": "Universal FOREWARD",
+  "source_commit": "761726aedf1f765b43b723fdddb09e725e0c9617",
+  "baseline_source_commit": "311479b8db793926e7798dd99a286e07ed3ed0be",
+  "verification": "14 database authority and scoped retrieval checks passed. Frontend executable regression and owner browser UAT pending.",
   "git_blob_sha1": {
     "_headers": "369b092cb77ef2b31d3baa5f8c2c9a62df5355d0",
     "admin.html": "1bd85d9cf54d3eae650c26ad82a3e61ed89b180b",
     "favicon.ico": "b893e0f13e75933daf2f8a27626c59ead24291bf",
     "foreward-icon.svg": "cf764b4f5b39dbbbba75d7fb24f65c16ecd2b79a",
     "foreward-sw.js": "1b79dce83aa371bc3ad8298d9727b8e3fbecbb2f",
-    "foreward.html": "ac5cefa4aa2fdd1989fdd8dfc4a1c56b6a2c8129",
+    "foreward.html": "bd0a43f4811d8bb7f886bc9d690605705b8f0308",
     "foreward.webmanifest": "967728a1f6f0448aaa11e955d3d984c15d27c914",
     "horizon.html": "ae8f648002ee16ca958a0ad4a38227548f9d7f60",
     "index.html": "445ca89745e655b9241776e3e86468fac125d7a4",
@@ -40,5 +40,5 @@
     "weekly-agenda.html": "fe7402997ac86ad9b9dd1a94b9b6fcbea0296f8b",
     "workspaces.html": "1251968d13f4665093bca57de9b5b0e842e6db9d"
   },
-  "deployment_authorization": "Consolidated release pending final regression and owner acceptance."
+  "deployment_authorization": "Awaiting explicit owner approval for consolidated main push."
 }
