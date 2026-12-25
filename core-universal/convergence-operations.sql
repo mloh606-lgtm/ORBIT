@@ -528,3 +528,38 @@ CREATE TRIGGER bind_operational_people_identity BEFORE INSERT OR UPDATE ON orbit
 ALTER TABLE orbit_tenant_internal.document_uploads ALTER COLUMN uploader_people_id SET NOT NULL;
 ALTER TABLE orbit_tenant_internal.intray_requests ADD CONSTRAINT intray_people_assignment_parity CHECK ((assigned_slot IS NULL)=(assigned_people_id IS NULL));
 ALTER TABLE orbit_private.orbit_intray_retired_storage ADD CONSTRAINT retired_intray_people_assignment_parity CHECK ((assigned_slot IS NULL)=(assigned_people_id IS NULL));
+
+-- Permanent People ID contract for the shared workspace UI. Existing v2 callers remain unchanged until coordinated cutover.
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.shared_ui_people_context(p_subsidiary uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $f$
+DECLARE ctx jsonb; roster jsonb; pid uuid;
+BEGIN
+IF auth.uid() IS NULL THEN RAISE EXCEPTION 'ORBIT_SUBSIDIARY_ACCESS_DENIED' USING ERRCODE='42501'; END IF;
+ctx:=orbit_tenant_internal.shared_ui_context(p_subsidiary);
+pid:=orbit_core_adapter.people_id(p_subsidiary,'m'||(ctx->>'member_slot'));
+SELECT coalesce(jsonb_agg(r||jsonb_build_object('people_id',orbit_core_adapter.people_id(p_subsidiary,'m'||(r->>'member_slot'))) ORDER BY ord),'[]'::jsonb) INTO roster
+FROM jsonb_array_elements(ctx->'roster') WITH ORDINALITY z(r,ord);
+RETURN (ctx-'member_slot')||jsonb_build_object('people_id',pid,'roster',roster,'payload',orbit_core_adapter.canonical_workspace_payload(p_subsidiary,ctx->'payload'));
+END $f$;
+REVOKE ALL ON FUNCTION orbit_tenant_internal.shared_ui_people_context(uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION orbit_tenant_internal.shared_ui_people_context(uuid) TO authenticated;
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.shared_ui_people_write(p_subsidiary uuid,p_expected_revision bigint,p_payload jsonb,p_edit_activity text,p_edit_token uuid)
+RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $f$
+DECLARE legacy jsonb;
+BEGIN
+IF auth.uid() IS NULL OR NOT EXISTS(SELECT 1 FROM orbit_tenant_internal.authorized_workspaces() x WHERE x.subsidiary_id=p_subsidiary AND x.persona<>'observer') THEN RAISE EXCEPTION 'ORBIT_SUBSIDIARY_WRITE_DENIED' USING ERRCODE='42501'; END IF;
+IF jsonb_typeof(p_payload) IS DISTINCT FROM 'object' OR pg_column_size(p_payload)>3000000 THEN RAISE EXCEPTION 'Invalid workspace payload' USING ERRCODE='22023'; END IF;
+legacy:=orbit_core_adapter.legacy_workspace_payload(p_subsidiary,p_payload);
+IF orbit_core_adapter.canonical_workspace_payload(p_subsidiary,legacy) IS DISTINCT FROM p_payload THEN RAISE EXCEPTION 'ORBIT_CANONICAL_PAYLOAD_MISMATCH' USING ERRCODE='22023'; END IF;
+RETURN orbit_tenant_internal.shared_ui_write(p_subsidiary,p_expected_revision,legacy,p_edit_activity,p_edit_token);
+END $f$;
+REVOKE ALL ON FUNCTION orbit_tenant_internal.shared_ui_people_write(uuid,bigint,jsonb,text,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION orbit_tenant_internal.shared_ui_people_write(uuid,bigint,jsonb,text,uuid) TO authenticated;
+CREATE OR REPLACE FUNCTION public.orbit_shared_ui_people_context_v3(p_subsidiary uuid)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path='' AS $f$ SELECT orbit_tenant_internal.shared_ui_people_context(p_subsidiary) $f$;
+REVOKE ALL ON FUNCTION public.orbit_shared_ui_people_context_v3(uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.orbit_shared_ui_people_context_v3(uuid) TO authenticated;
+CREATE OR REPLACE FUNCTION public.orbit_shared_ui_people_write_v3(p_subsidiary uuid,p_expected_revision bigint,p_payload jsonb,p_edit_activity text DEFAULT NULL,p_edit_token uuid DEFAULT NULL)
+RETURNS bigint LANGUAGE sql SET search_path='' AS $f$ SELECT orbit_tenant_internal.shared_ui_people_write(p_subsidiary,p_expected_revision,p_payload,p_edit_activity,p_edit_token) $f$;
+REVOKE ALL ON FUNCTION public.orbit_shared_ui_people_write_v3(uuid,bigint,jsonb,text,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.orbit_shared_ui_people_write_v3(uuid,bigint,jsonb,text,uuid) TO authenticated;
