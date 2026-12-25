@@ -1738,3 +1738,17 @@ ELSE
 END IF; RETURN NEW; END $function$
 ;
 ALTER TABLE orbit_tenant_internal.intray_requests DROP COLUMN assigned_slot;
+
+-- Retire legacy calendar event owner slots without changing sync configuration or event contents.
+LOCK TABLE public.orbit_google_events IN ACCESS EXCLUSIVE MODE;
+ALTER TABLE public.orbit_google_events ADD COLUMN owner_people_id uuid;
+DO $calendar_slot_check$ BEGIN IF EXISTS (SELECT 1 FROM public.orbit_google_events e WHERE e.owner_slot IS NOT NULL AND NOT EXISTS (SELECT 1 FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id='e572a86b-aba4-422f-b404-2d28f30eb324'::uuid AND m.member_slot=e.owner_slot AND i.people_id IS NOT NULL)) THEN RAISE EXCEPTION 'Calendar owner People mapping unresolved'; END IF; END $calendar_slot_check$;
+UPDATE public.orbit_google_events e SET owner_people_id=(SELECT i.people_id FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id='e572a86b-aba4-422f-b404-2d28f30eb324'::uuid AND m.member_slot=e.owner_slot) WHERE e.owner_slot IS NOT NULL;
+CREATE OR REPLACE FUNCTION public.orbit_calendar_assignment_v1(p_id text, p_project_id uuid, p_customer_id text, p_owner_slot smallint, p_internal_notes text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$ DECLARE saved text; owner_pid uuid; BEGIN IF NOT EXISTS(SELECT 1 FROM public.orbit_canonical_account_v1 a WHERE a.is_active AND a.role IN ('admin','lead','pm')) THEN RAISE EXCEPTION 'Calendar assignment denied' USING ERRCODE='42501'; END IF; IF p_owner_slot IS NOT NULL THEN IF p_owner_slot NOT BETWEEN 1 AND 5 THEN RAISE EXCEPTION 'Invalid legacy calendar owner' USING ERRCODE='22023'; END IF; SELECT i.people_id INTO owner_pid FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id='e572a86b-aba4-422f-b404-2d28f30eb324'::uuid AND m.member_slot=p_owner_slot AND m.active AND m.persona<>'observer'; IF owner_pid IS NULL THEN RAISE EXCEPTION 'Invalid calendar People identity' USING ERRCODE='42501'; END IF; END IF; IF length(p_internal_notes)>3000 THEN RAISE EXCEPTION 'Notes too long' USING ERRCODE='22023'; END IF; UPDATE public.orbit_google_events SET project_id=p_project_id,customer_id=p_customer_id,owner_people_id=owner_pid,internal_notes=p_internal_notes WHERE id=p_id AND active RETURNING id INTO saved; IF saved IS NULL THEN RAISE EXCEPTION 'Active event not found' USING ERRCODE='22023'; END IF; RETURN jsonb_build_object('id',saved); END $function$
+;
+ALTER TABLE public.orbit_google_events DROP COLUMN owner_slot;
