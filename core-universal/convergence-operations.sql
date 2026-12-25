@@ -1067,3 +1067,93 @@ CREATE OR REPLACE FUNCTION public.orbit_weekly_agenda_v1(p_subsidiary uuid)
 AS $function$ DECLARE scope record; BEGIN SELECT * INTO scope FROM orbit_tenant_internal.authorized_workspaces() a WHERE a.subsidiary_id=p_subsidiary; IF NOT FOUND THEN RAISE EXCEPTION 'Workspace access denied' USING ERRCODE='42501'; END IF; RETURN jsonb_build_object('subsidiary_id',p_subsidiary,'name',scope.name,'admin',scope.persona='admin','activities',coalesce(orbit_tenant_internal.read_snapshot(p_subsidiary)->'payload'->'activities','[]'::jsonb),'rows',coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.created_at,t.id) FROM (SELECT id,title,description,status,due_date,created_at FROM orbit_tenant_internal.intray_requests WHERE subsidiary_id=p_subsidiary AND attention_activity_id IS NULL AND (description ILIKE '[FOREWARD Discussion]%' OR description ILIKE '[AGENDA Manual]%')) t),'[]'::jsonb),'decisions',coalesce((SELECT jsonb_agg(to_jsonb(d)||jsonb_build_object('assignee_slot',(SELECT m.member_slot FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=d.legacy_subsidiary_id AND i.people_id=d.assignee_people_id)) ORDER BY d.meeting_week,d.id) FROM public.orbit_meeting_decisions d WHERE d.legacy_subsidiary_id=p_subsidiary),'[]'::jsonb),'roster',CASE WHEN scope.persona='admin' THEN coalesce((SELECT jsonb_agg(jsonb_build_object('member_slot',m.member_slot,'display_name',i.display_name) ORDER BY m.member_slot) FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=p_subsidiary AND m.active AND m.persona<>'observer' AND m.member_slot IS NOT NULL),'[]'::jsonb) ELSE '[]'::jsonb END); END $function$
 ;
 ALTER TABLE public.orbit_meeting_decisions DROP COLUMN assignee_slot;
+
+-- Replace physical Harvest beneficiary slot with permanent People identity; fail closed if new data appears before deployment.
+LOCK TABLE public.orbit_harvest_credits IN ACCESS EXCLUSIVE MODE;
+DO $harvest_check$ BEGIN IF EXISTS (SELECT 1 FROM public.orbit_harvest_credits) THEN RAISE EXCEPTION 'Harvest retirement blocked: reconcile historical beneficiary records first'; END IF; END $harvest_check$;
+ALTER TABLE public.orbit_harvest_credits ADD COLUMN beneficiary_people_id uuid NOT NULL;
+CREATE OR REPLACE FUNCTION orbit_private.harvest_bind_beneficiary()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$ BEGIN SELECT m.email INTO NEW.beneficiary_email FROM public.orbit_direction_outcomes o JOIN orbit_tenant_internal.memberships m ON m.subsidiary_id=o.legacy_subsidiary_id JOIN orbit_tenant_internal.identities i USING(email) WHERE o.request_id=NEW.request_id AND i.people_id=NEW.beneficiary_people_id AND m.active AND m.persona<>'observer'; IF NOT FOUND OR NEW.beneficiary_email IS NULL THEN RAISE EXCEPTION 'Invalid beneficiary People identity' USING ERRCODE='42501'; END IF; RETURN NEW; END $function$
+;
+CREATE OR REPLACE FUNCTION public.orbit_approve_harvest_credit_v1(p_subsidiary uuid, p_id uuid, p_version integer, p_slot smallint, p_start date, p_end date, p_points numeric, p_note text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare o public.orbit_direction_outcomes%rowtype; v jsonb; line text; n integer; w record; t orbit_tenant_internal.intray_requests%rowtype; c public.orbit_direction_commitments%rowtype; a jsonb; beneficiary_pid uuid;
+begin
+ IF NOT EXISTS(SELECT 1 FROM orbit_tenant_internal.authorized_workspaces() x WHERE x.subsidiary_id=p_subsidiary AND x.persona='admin') THEN RAISE EXCEPTION 'Administrator required' USING ERRCODE='42501'; END IF; IF EXISTS(SELECT 1 FROM orbit_tenant_internal.subsidiaries WHERE id=p_subsidiary AND status='legacy') THEN SELECT payload INTO w FROM public.orbit_workspace WHERE id='main' FOR UPDATE; ELSE SELECT payload INTO w FROM orbit_tenant_internal.workspace_snapshots WHERE subsidiary_id=p_subsidiary AND activated_at IS NOT NULL FOR UPDATE; END IF; IF NOT FOUND OR jsonb_typeof(w.payload->'activities') IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Invalid workspace'; END IF; SELECT * INTO t FROM orbit_tenant_internal.intray_requests WHERE subsidiary_id=p_subsidiary AND id=p_id AND attention_activity_id IS NULL FOR UPDATE; if not found or t.status is distinct from 'Organised' or t.title not like '[New Shoot] %' then raise exception 'Current organised improvement required'; end if;
+select * into c from public.orbit_direction_commitments where request_id=p_id and legacy_subsidiary_id=p_subsidiary for update;
+if not found or c.committed_at is null or c.lead_slot is distinct from t.assigned_slot then raise exception 'Current commitment required'; end if;
+select count(*) into n from jsonb_array_elements(w.payload->'activities') x where orbit_tenant_internal.intray_compat_link_matches(x,t.id);
+if n<>1 then raise exception 'Exactly one linked activity required'; end if;
+select x into a from jsonb_array_elements(w.payload->'activities') x where orbit_tenant_internal.intray_compat_link_matches(x,t.id);
+if a->>'id' is distinct from c.activity_id or a->>'ownerId' is distinct from 'm'||c.lead_slot::text or not (coalesce(a->>'status','')='Done' or coalesce(a->>'stage','')='Done') or coalesce(a->>'status','') in ('Cancelled','Archived') or coalesce(a->>'stage','') in ('Cancelled','Archived') then raise exception 'Current completed activity required'; end if;
+lock table public.orbit_harvest_credits in share row exclusive mode;
+select * into o from public.orbit_direction_outcomes where request_id=p_id and legacy_subsidiary_id=p_subsidiary for update;
+if not found or o.status<>'Accepted' or o.version is distinct from p_version or o.commitment_version is distinct from c.version or o.activity_id is distinct from c.activity_id or o.lead_slot is distinct from c.lead_slot or o.reviewed_by is null or o.reviewed_by=o.submitted_by or o.submitted_by=auth.uid() then raise exception 'Current independently accepted outcome required'; end if;
+if not exists(select 1 from orbit_tenant_internal.intray_requests where subsidiary_id=p_subsidiary and id=p_id and title like '[New Shoot] %') then raise exception 'Improvement required'; end if;
+select count(*),min(x) into n,line from regexp_split_to_table(o.evidence,E'\\r?\
+') x where x like 'HARVEST: %';
+if n<>1 then raise exception 'One measurement required'; end if;
+v:=substring(line from 10)::jsonb;
+if v->>'category' is distinct from 'capacity' or v->>'unit' is distinct from 'points' or jsonb_typeof(v->'baseline') is distinct from 'number' or jsonb_typeof(v->'actual') is distinct from 'number' then raise exception 'Capacity measurement required'; end if;
+if p_points is null or p_points<=0 or p_points> (v->>'baseline')::numeric-(v->>'actual')::numeric or (v->>'actual')::numeric<0 then raise exception 'Credit exceeds measured benefit'; end if;
+if v->>'start' is null or v->>'end' is null or (v->>'start')::date>(v->>'end')::date or (v->>'end')::date>(now() at time zone 'Asia/Kuala_Lumpur')::date or coalesce(btrim(v->>'scope'),'')='' or coalesce(btrim(v->>'proof'),'')='' then raise exception 'Complete measurement evidence required'; end if;
+if p_start is null or p_end is null or p_start<current_date or p_end<p_start or p_start<=(v->>'end')::date or p_end-p_start>364 then raise exception 'Invalid future credit period'; end if;
+select i.people_id into beneficiary_pid from orbit_tenant_internal.memberships m join orbit_tenant_internal.identities i using(email) where m.subsidiary_id=p_subsidiary and m.member_slot=p_slot and m.active and m.persona<>'observer'; if beneficiary_pid is null then raise exception 'Active beneficiary required'; end if;
+if exists(select 1 from public.orbit_harvest_credits h join public.orbit_direction_outcomes ho on ho.request_id=h.request_id where ho.legacy_subsidiary_id=p_subsidiary and h.beneficiary_people_id=beneficiary_pid and h.period_start<=p_end and h.period_end>=p_start) then raise exception 'Overlapping credit requires reconciliation'; end if;
+insert into public.orbit_harvest_credits(request_id,outcome_version,beneficiary_people_id,period_start,period_end,points,reconciliation_note,approved_by) values(p_id,p_version,beneficiary_pid,p_start,p_end,p_points,p_note,auth.uid());
+end $function$
+;
+CREATE OR REPLACE FUNCTION public.orbit_valid_harvest_credits_v1(p_subsidiary uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+ IF NOT EXISTS(SELECT 1 FROM orbit_tenant_internal.authorized_workspaces() x WHERE x.subsidiary_id=p_subsidiary) THEN RAISE EXCEPTION 'Access denied' USING ERRCODE='42501'; END IF; return coalesce((select jsonb_agg(jsonb_build_object('request_id',h.request_id,'outcome_version',h.outcome_version,'beneficiary_people_id',h.beneficiary_people_id,'beneficiary_slot',(SELECT m.member_slot FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=p_subsidiary AND i.people_id=h.beneficiary_people_id),'period_start',h.period_start,'period_end',h.period_end,'points',h.points)) from public.orbit_harvest_credits h join orbit_tenant_internal.intray_requests t on t.id=h.request_id and t.subsidiary_id=p_subsidiary join public.orbit_direction_outcomes o on o.request_id=t.id and o.legacy_subsidiary_id=p_subsidiary join public.orbit_direction_commitments c on c.request_id=t.id and c.legacy_subsidiary_id=p_subsidiary cross join lateral (select orbit_tenant_internal.read_snapshot(p_subsidiary)->'payload' as payload) w where t.status='Organised' and t.title like '[New Shoot] %' and o.status='Accepted' and o.version=h.outcome_version and o.commitment_version=c.version and o.activity_id=c.activity_id and o.lead_slot=c.lead_slot and c.lead_slot=t.assigned_slot and c.committed_at is not null and o.reviewed_by is not null and o.reviewed_by<>o.submitted_by and h.period_end >= (now() at time zone 'Asia/Kuala_Lumpur')::date and exists(select 1 from (select m.email,m.active as is_active,m.persona as role,i.people_id from orbit_tenant_internal.memberships m join orbit_tenant_internal.identities i using(email) where m.subsidiary_id=p_subsidiary) e where e.people_id=h.beneficiary_people_id and e.is_active and e.role<>'observer') and (select count(*) from jsonb_array_elements(w.payload->'activities') a where orbit_tenant_internal.intray_compat_link_matches(a,t.id))=1 and exists(select 1 from jsonb_array_elements(w.payload->'activities') a where (orbit_tenant_internal.intray_compat_link_matches(a,t.id)) and a->>'id'=c.activity_id and a->>'ownerId'='m'||c.lead_slot::text and (a->>'status'='Done' or a->>'stage'='Done') and lower(coalesce(a->>'status','')) not in ('cancelled','canceled','archived') and lower(coalesce(a->>'stage','')) not in ('cancelled','canceled','archived'))),'[]'::jsonb);
+end; $function$
+;
+CREATE OR REPLACE FUNCTION public.foreward_harvest_ledger_v1(p_subsidiary uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$ BEGIN IF NOT EXISTS(SELECT 1 FROM orbit_tenant_internal.authorized_workspaces() w WHERE w.subsidiary_id=p_subsidiary AND w.persona='admin' AND orbit_tenant_internal.has_assigned_authority(w.subsidiary_id,'foreward')) THEN RAISE EXCEPTION 'Executive access denied' USING ERRCODE='42501'; END IF; RETURN jsonb_build_object('subsidiary_id',p_subsidiary,'credits',coalesce((SELECT jsonb_agg(to_jsonb(h)||jsonb_build_object('beneficiary_slot',(SELECT m.member_slot FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=p_subsidiary AND i.people_id=h.beneficiary_people_id)) ORDER BY h.approved_at DESC) FROM public.orbit_harvest_credits h JOIN public.orbit_direction_outcomes o ON o.request_id=h.request_id WHERE o.legacy_subsidiary_id=p_subsidiary),'[]'::jsonb),'beneficiaries',coalesce((SELECT jsonb_agg(jsonb_build_object('slot',m.member_slot,'people_id',i.people_id,'name',i.display_name) ORDER BY m.member_slot) FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=p_subsidiary AND m.active AND m.persona<>'observer' AND m.member_slot IS NOT NULL),'[]'::jsonb)); END $function$
+;
+CREATE OR REPLACE FUNCTION public.orbit_legacy_people_records_v2(p_subsidiary uuid, p_register text, p_offset integer DEFAULT 0, p_limit integer DEFAULT 500)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+DECLARE result jsonb;
+BEGIN
+PERFORM orbit_tenant_internal.legacy_scoped_people_id(p_subsidiary,NULL);
+IF p_offset IS NULL OR p_offset<0 OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 500 THEN RAISE EXCEPTION 'Invalid page' USING ERRCODE='22023'; END IF;
+CASE p_register
+WHEN 'tray' THEN
+ SELECT coalesce(jsonb_agg((to_jsonb(t)-'assigned_slot')||jsonb_build_object('assigned_people_id',orbit_tenant_internal.legacy_scoped_people_id(p_subsidiary,t.assigned_slot)) ORDER BY t.id),'[]') INTO result
+ FROM (SELECT id,title,status,assigned_slot,updated_at,retired_at,retirement_reason FROM public.orbit_intray ORDER BY id OFFSET p_offset LIMIT p_limit) t;
+WHEN 'commitments' THEN
+ SELECT coalesce(jsonb_agg((to_jsonb(t)-'lead_slot')||jsonb_build_object('lead_people_id',orbit_tenant_internal.legacy_scoped_people_id(p_subsidiary,t.lead_slot)) ORDER BY t.request_id),'[]') INTO result
+ FROM (SELECT * FROM public.orbit_direction_commitments WHERE legacy_subsidiary_id=p_subsidiary ORDER BY request_id OFFSET p_offset LIMIT p_limit) t;
+WHEN 'outcomes' THEN
+ SELECT coalesce(jsonb_agg((to_jsonb(t)-'lead_slot')||jsonb_build_object('lead_people_id',orbit_tenant_internal.legacy_scoped_people_id(p_subsidiary,t.lead_slot)) ORDER BY t.request_id),'[]') INTO result
+ FROM (SELECT * FROM public.orbit_direction_outcomes WHERE legacy_subsidiary_id=p_subsidiary ORDER BY request_id OFFSET p_offset LIMIT p_limit) t;
+WHEN 'credits' THEN
+ SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.request_id),'[]') INTO result
+ FROM (SELECT h.request_id,h.outcome_version,h.beneficiary_people_id,h.period_start,h.period_end FROM public.orbit_harvest_credits h JOIN public.orbit_direction_outcomes o ON o.request_id=h.request_id AND o.legacy_subsidiary_id=p_subsidiary ORDER BY h.request_id OFFSET p_offset LIMIT p_limit) t;
+ELSE RAISE EXCEPTION 'Unknown register' USING ERRCODE='22023';
+END CASE;
+RETURN result;
+END $function$
+;
+ALTER POLICY harvest_credit_read ON public.orbit_harvest_credits USING ((SELECT auth.uid()) IS NOT NULL AND EXISTS (SELECT 1 FROM public.orbit_canonical_account_v1 a WHERE a.email=lower((SELECT auth.jwt())->>'email') AND a.is_active) AND EXISTS (SELECT 1 FROM public.orbit_direction_outcomes o WHERE o.request_id=orbit_harvest_credits.request_id AND o.legacy_subsidiary_id='e572a86b-aba4-422f-b404-2d28f30eb324'::uuid));
+ALTER TABLE public.orbit_harvest_credits DROP COLUMN beneficiary_slot;
