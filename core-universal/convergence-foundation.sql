@@ -585,13 +585,13 @@ IF w.revision IS DISTINCT FROM p_revision THEN RAISE EXCEPTION 'ORBIT_REVISION_C
 SELECT jsonb_agg(orbit_core_adapter.activity_deep_identity(p_sid,e) ORDER BY ord) INTO activities FROM jsonb_array_elements(w.payload->'activities') WITH ORDINALITY z(e,ord);
 movement:=orbit_core.validate_ranked_choreography_move(activities,actor->>'persona',(actor->>'people_id')::uuid,p_person,p_day,p_activity,p_ids);
 IF movement->>'fromRank'=movement->>'rank' THEN RETURN w.revision; END IF;
-k:=p_person::text||'|'||p_day::text; result:=w.payload;
+k:=p_person::text||'|'||p_day::text; result:=orbit_core_adapter.canonical_workspace_payload(p_sid,w.payload);
 FOR a,idx IN SELECT e,ord FROM jsonb_array_elements(activities) WITH ORDINALITY z(e,ord) WHERE e->>'id'=ANY(p_ids) LOOP
 a:=a||jsonb_build_object('planOrder',coalesce(a->'planOrder','{}')||jsonb_build_object(k,array_position(p_ids,a->>'id')-1));
 IF a->>'id'=p_activity THEN a:=a||jsonb_build_object('planHistory',coalesce(a->'planHistory','[]')||jsonb_build_array(movement||jsonb_build_object('id',gen_random_uuid(),'action','reordered','person',p_person,'date',p_day,'by',actor->>'people_id','at',clock_timestamp()))); END IF;
-result:=jsonb_set(result,ARRAY['activities',(idx-1)::text],orbit_core_adapter.activity_deep_legacy_identity(p_sid,a),false);
+result:=jsonb_set(result,ARRAY['activities',(idx-1)::text],a,false);
 END LOOP;
-n:=orbit_tenant_internal.persist_validated_workspace(p_sid,w.revision,result);
+n:=orbit_core_adapter.persist_canonical_workspace(p_sid,w.revision,result);
 slot:=orbit_core_adapter.member_slot(p_sid,p_person::text);
 PERFORM 1 WHERE orbit_tenant_internal.record_subsidiary_audit(lower(auth.jwt()->>'email'),'activity_queue_reordered',jsonb_build_object('subsidiary_id',p_sid,'person',slot,'activity_id',p_activity,'date',p_day,'revision',n));
 RETURN n;
@@ -605,7 +605,7 @@ CREATE OR REPLACE FUNCTION orbit_core_adapter.send_executive_nudge(p_subsidiary 
  SET search_path TO ''
  SET lock_timeout TO '5s'
 AS $function$
-DECLARE actor record; w record; a jsonb; idx bigint; built jsonb; e jsonb; recipient text; n bigint; legacy boolean;
+DECLARE actor record; w record; a jsonb; idx bigint; built jsonb; e jsonb; recipient text; n bigint; legacy boolean; canonical jsonb;
 BEGIN
 SELECT * INTO STRICT actor FROM orbit_tenant_internal.universal_activity_actor(p_subsidiary);
 PERFORM orbit_core_adapter.nudge_actor_context(p_subsidiary,p_mode);
@@ -618,7 +618,8 @@ built:=orbit_core.build_executive_nudge(orbit_core_adapter.activity_deep_identit
 e:=orbit_core_adapter.map_legacy_event(p_subsidiary,built->'event',ARRAY['from','to']); recipient:=e->>'to';
 IF NOT EXISTS(SELECT 1 FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=p_subsidiary AND m.active AND m.persona<>'observer' AND i.auth_user_id IS NOT NULL AND 'm'||m.member_slot=recipient FOR SHARE OF m,i) THEN RAISE EXCEPTION 'No active accountable recipient' USING ERRCODE='42501'; END IF;
 IF legacy THEN INSERT INTO orbit_private.nudge_write_permit VALUES(txid_current(),auth.uid(),p_activity,e); END IF;
-n:=orbit_tenant_internal.persist_validated_workspace(p_subsidiary,w.revision,jsonb_set(w.payload,ARRAY['activities',(idx-1)::text,'nudges'],coalesce(a->'nudges','[]')||jsonb_build_array(e),true));
+canonical:=orbit_core_adapter.canonical_workspace_payload(p_subsidiary,w.payload);
+n:=orbit_core_adapter.persist_canonical_workspace(p_subsidiary,w.revision,jsonb_set(canonical,ARRAY['activities',(idx-1)::text,'nudges'],coalesce(canonical->'activities'->((idx-1)::int)->'nudges','[]')||jsonb_build_array(built->'event'),true));
 IF legacy THEN DELETE FROM orbit_private.nudge_write_permit p WHERE p.tx=txid_current() AND p.actor=auth.uid(); END IF;
 PERFORM orbit_tenant_internal.record_subsidiary_audit(actor.email,'executive_nudge_send',jsonb_build_object('subsidiary_id',p_subsidiary,'activity_id',p_activity,'nudge_id',e->>'id','revision',n,'mode',p_mode));
 RETURN jsonb_build_object('id',e->>'id','revision',n,'subsidiary_id',p_subsidiary,'pending',built->'pending','recent',built->'recent');
@@ -636,9 +637,8 @@ SELECT e,ord INTO STRICT a,idx FROM jsonb_array_elements(w.payload->'activities'
 b:=orbit_core_adapter.activity_deep_identity(p_sid,a);
 IF p_choice='ack' THEN b:=orbit_core.simple_nudge_acknowledgement(b,(actor->>'people_id')::uuid,p_event,stamp);
 ELSE b:=orbit_core.activity_nudge_response(b,(actor->>'people_id')::uuid,p_event,p_choice,stamp,'Asia/Kuala_Lumpur'); END IF;
-b:=orbit_core_adapter.activity_deep_legacy_identity(p_sid,b);
-IF EXISTS(SELECT 1 FROM orbit_tenant_internal.subsidiaries WHERE id=p_sid AND status='legacy') THEN INSERT INTO orbit_tenant_internal.nudge_response_permits VALUES(txid_current(),auth.uid(),p_activity,a,b); END IF;
-n:=orbit_tenant_internal.persist_validated_workspace(p_sid,w.revision,jsonb_set(w.payload,ARRAY['activities',(idx-1)::text],b,false));
+IF EXISTS(SELECT 1 FROM orbit_tenant_internal.subsidiaries WHERE id=p_sid AND status='legacy') THEN INSERT INTO orbit_tenant_internal.nudge_response_permits VALUES(txid_current(),auth.uid(),p_activity,a,orbit_core_adapter.activity_deep_legacy_identity(p_sid,b)); END IF;
+n:=orbit_core_adapter.persist_canonical_workspace(p_sid,w.revision,jsonb_set(orbit_core_adapter.canonical_workspace_payload(p_sid,w.payload),ARRAY['activities',(idx-1)::text],b,false));
 DELETE FROM orbit_tenant_internal.nudge_response_permits p WHERE p.tx=txid_current() AND p.actor=auth.uid() AND p.activity=p_activity;
 PERFORM 1 WHERE orbit_tenant_internal.record_subsidiary_audit(lower(auth.jwt()->>'email'),'activity_nudge_respond',jsonb_build_object('subsidiary_id',p_sid,'activity_id',p_activity,'nudge_id',p_event,'revision',n));
 RETURN n;
