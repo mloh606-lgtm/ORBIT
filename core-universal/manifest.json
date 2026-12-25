@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "schema": "orbit_core",
   "installation_order": [
     "sql/choreography.sql",
@@ -12,7 +12,10 @@
     "sql/recovery.sql",
     "sql/leading-trail.sql",
     "sql/operational-condition.sql",
-    "sql/capacity-condition.sql"
+    "sql/capacity-condition.sql",
+    "sql/choreography-validation.sql",
+    "sql/completion-builder.sql",
+    "sql/reopening.sql"
   ],
   "security": {
     "direct_client_execution": false,
@@ -20,5 +23,6 @@
     "authorization": "trusted application adapter",
     "persistence": "application adapter"
   },
-  "status": "component-tested; integration pending"
+  "status": "initial ORBIT integration tested; production certification pending",
+  "function_count": 32
 }
