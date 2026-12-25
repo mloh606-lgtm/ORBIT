@@ -668,12 +668,20 @@ REVOKE ALL ON FUNCTION public.orbit_subsidiary_people_register_v2(uuid,bigint,te
 GRANT EXECUTE ON FUNCTION public.orbit_subsidiary_people_register_v2(uuid,bigint,text,text,uuid,text,jsonb) TO authenticated;
 CREATE OR REPLACE FUNCTION orbit_tenant_internal.scoped_people_intray(p_subsidiary uuid,p_action text,p_id uuid,p_version bigint,p_revision bigint,p_fields jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $f$
-DECLARE legacy jsonb:=p_fields;
+DECLARE legacy jsonb:=p_fields; result jsonb; records jsonb;
 BEGIN
 IF auth.uid() IS NULL OR NOT EXISTS(SELECT 1 FROM orbit_tenant_internal.authorized_workspaces() x WHERE x.subsidiary_id=p_subsidiary AND (p_action='list' OR x.persona='admin')) THEN RAISE EXCEPTION 'ORBIT_SUBSIDIARY_ACCESS_DENIED' USING ERRCODE='42501'; END IF;
 IF jsonb_typeof(p_fields) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Invalid In-tray command' USING ERRCODE='22023'; END IF;
 IF p_action='route' THEN legacy:=orbit_core_adapter.map_legacy_event(p_subsidiary,p_fields,ARRAY['lead','co_lead']); END IF;
-RETURN orbit_tenant_internal.scoped_intray(p_subsidiary,p_action,p_id,p_version,p_revision,legacy);
+result:=orbit_tenant_internal.scoped_intray(p_subsidiary,p_action,p_id,p_version,p_revision,legacy);
+IF p_action='list' THEN
+SELECT coalesce(jsonb_agg(r||jsonb_build_object('assigned_people_id',q.assigned_people_id) ORDER BY ord),'[]'::jsonb) INTO records
+FROM jsonb_array_elements(result->'records') WITH ORDINALITY z(r,ord)
+JOIN orbit_tenant_internal.intray_requests q ON q.subsidiary_id=p_subsidiary AND q.id=(r->>'id')::uuid;
+IF jsonb_array_length(records)<>jsonb_array_length(result->'records') THEN RAISE EXCEPTION 'In-tray read mismatch' USING ERRCODE='40001'; END IF;
+result:=jsonb_set(result,'{records}',records);
+END IF;
+RETURN result;
 END $f$;
 REVOKE ALL ON FUNCTION orbit_tenant_internal.scoped_people_intray(uuid,text,uuid,bigint,bigint,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION orbit_tenant_internal.scoped_people_intray(uuid,text,uuid,bigint,bigint,jsonb) TO authenticated;
@@ -715,3 +723,40 @@ CREATE OR REPLACE FUNCTION public.foreward_people_lifecycle_v2(p_subsidiary uuid
 RETURNS jsonb LANGUAGE sql STABLE SET search_path='' AS $f$ SELECT orbit_tenant_internal.foreward_people_lifecycle(p_subsidiary) $f$;
 REVOKE ALL ON FUNCTION public.foreward_people_lifecycle_v2(uuid) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.foreward_people_lifecycle_v2(uuid) TO authenticated;
+
+
+-- Historical NexPipo reconciliation reads retain the existing row-level privileges.
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.legacy_scoped_people_id(p_subsidiary uuid,p_slot smallint)
+RETURNS uuid LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $f$
+BEGIN
+IF auth.uid() IS NULL OR NOT EXISTS(SELECT 1 FROM orbit_tenant_internal.authorized_workspaces() x WHERE x.subsidiary_id=p_subsidiary AND x.status='legacy') THEN RAISE EXCEPTION 'ORBIT_SUBSIDIARY_ACCESS_DENIED' USING ERRCODE='42501'; END IF;
+IF p_slot IS NULL THEN RETURN NULL; END IF;
+RETURN orbit_core_adapter.people_id(p_subsidiary,'m'||p_slot);
+END $f$;
+REVOKE ALL ON FUNCTION orbit_tenant_internal.legacy_scoped_people_id(uuid,smallint) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION orbit_tenant_internal.legacy_scoped_people_id(uuid,smallint) TO authenticated;
+CREATE OR REPLACE FUNCTION public.orbit_legacy_people_records_v2(p_subsidiary uuid,p_register text,p_offset integer DEFAULT 0,p_limit integer DEFAULT 500)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path='' AS $f$
+DECLARE result jsonb;
+BEGIN
+PERFORM orbit_tenant_internal.legacy_scoped_people_id(p_subsidiary,NULL);
+IF p_offset IS NULL OR p_offset<0 OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 500 THEN RAISE EXCEPTION 'Invalid page' USING ERRCODE='22023'; END IF;
+CASE p_register
+WHEN 'tray' THEN
+ SELECT coalesce(jsonb_agg((to_jsonb(t)-'assigned_slot')||jsonb_build_object('assigned_people_id',orbit_tenant_internal.legacy_scoped_people_id(p_subsidiary,t.assigned_slot)) ORDER BY t.id),'[]') INTO result
+ FROM (SELECT id,title,status,assigned_slot,updated_at,retired_at,retirement_reason FROM public.orbit_intray ORDER BY id OFFSET p_offset LIMIT p_limit) t;
+WHEN 'commitments' THEN
+ SELECT coalesce(jsonb_agg((to_jsonb(t)-'lead_slot')||jsonb_build_object('lead_people_id',orbit_tenant_internal.legacy_scoped_people_id(p_subsidiary,t.lead_slot)) ORDER BY t.request_id),'[]') INTO result
+ FROM (SELECT * FROM public.orbit_direction_commitments WHERE legacy_subsidiary_id=p_subsidiary ORDER BY request_id OFFSET p_offset LIMIT p_limit) t;
+WHEN 'outcomes' THEN
+ SELECT coalesce(jsonb_agg((to_jsonb(t)-'lead_slot')||jsonb_build_object('lead_people_id',orbit_tenant_internal.legacy_scoped_people_id(p_subsidiary,t.lead_slot)) ORDER BY t.request_id),'[]') INTO result
+ FROM (SELECT * FROM public.orbit_direction_outcomes WHERE legacy_subsidiary_id=p_subsidiary ORDER BY request_id OFFSET p_offset LIMIT p_limit) t;
+WHEN 'credits' THEN
+ SELECT coalesce(jsonb_agg((to_jsonb(t)-'beneficiary_slot')||jsonb_build_object('beneficiary_people_id',orbit_tenant_internal.legacy_scoped_people_id(p_subsidiary,t.beneficiary_slot)) ORDER BY t.request_id),'[]') INTO result
+ FROM (SELECT request_id,outcome_version,beneficiary_slot,period_start,period_end FROM public.orbit_harvest_credits ORDER BY request_id OFFSET p_offset LIMIT p_limit) t;
+ELSE RAISE EXCEPTION 'Unknown register' USING ERRCODE='22023';
+END CASE;
+RETURN result;
+END $f$;
+REVOKE ALL ON FUNCTION public.orbit_legacy_people_records_v2(uuid,text,integer,integer) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.orbit_legacy_people_records_v2(uuid,text,integer,integer) TO authenticated;

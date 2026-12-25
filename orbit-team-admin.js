@@ -17,7 +17,7 @@ function render(){
  $('governance').hidden=embedded||!model.super_admin;$('legacySettings').hidden=embedded||model.status!=='legacy';$('count').textContent='· '+list.filter(m=>m.active&&m.verified).length+' active · '+list.filter(m=>!m.verified&&!m.removed&&!pending.some(x=>x.email===m.email)).length+' awaiting registration · '+pending.length+' awaiting approval';
  const rows=$('rows');rows.replaceChildren();
  for(const m of list.filter(m=>$('filter').value==='all'||m.active||pending.some(x=>x.email===m.email)||(!m.verified&&!m.removed))){
- const tr=rows.insertRow();let c=tr.insertCell(),strong=document.createElement('strong'),small=document.createElement('small');strong.textContent=pending.find(x=>x.email===m.email)?.display_name||m.display_name;small.textContent=m.email;c.append(strong,small);if(m.member_slot){const slot=document.createElement('small');slot.textContent='Slot '+m.member_slot;c.append(slot)}
+ const tr=rows.insertRow();let c=tr.insertCell(),strong=document.createElement('strong'),small=document.createElement('small');strong.textContent=pending.find(x=>x.email===m.email)?.display_name||m.display_name;small.textContent=m.email;c.append(strong,small);
  c=tr.insertCell();c.dataset.label='Persona';c.textContent=roles[m.persona]||m.persona;
  c=tr.insertCell();c.dataset.label='Status';const p=document.createElement('span');p.className='pill '+(m.active&&m.verified?'active':!m.verified&&!m.removed?'pending':'');p.textContent=pending.some(x=>x.email===m.email)?'Awaiting approval':m.removed?'Removed':!m.verified?'Awaiting registration':m.active?'Active':'Suspended';c.append(p);
  c=tr.insertCell();c.append(button(m.protected?'Details':'Manage',()=>open(m)));
