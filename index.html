@@ -892,7 +892,7 @@ function pulseRelease(n){return Math.max(Date.parse(n.at)||0,Date.parse(n.availa
 function pulseVisible(n,now=Date.now()){return !n.seen&&pulseRelease(n)<=now&&(!n.snoozeUntil||Date.parse(n.snoozeUntil)<=now)}
 // Sender feedback is read-only and uses the last confirmed, selected workspace.
 function pulseSentNudgeStatus(n,now=Date.now()){
- if(n.seen===true){if(n.response==='dismiss')return {icon:'👌',label:'Kept plan'};if(n.response==='accept')return {icon:'👍',label:'Accepted'};return {icon:'👍',label:'Acknowledged'}}
+ if(n.seen===true){if(n.response==='dismiss')return {icon:'👌',label:n.accountability?'Kept plan':'Cleared'};if(n.response==='accept')return {icon:'👍',label:'Accepted'};return {icon:'👍',label:'Acknowledged'}}
  if(Date.parse(n.availableAt||'')>now)return {icon:'📅',label:'Scheduled'};
  if(Date.parse(n.snoozeUntil||'')>now)return {icon:'🕒',label:'Deferred'};
  return {icon:'📤',label:'Recorded · Awaiting response'};
@@ -930,7 +930,7 @@ function pulseAcknowledge(id,nid,choice='dismiss'){const a=data.activities.find(
  if(choice==='accept'&&(!pulseOpen(a)||!pulseEligible(a,n.to))){toast('This activity is no longer in your assigned work');return}
  n.seen=true;n.seenAt=new Date().toISOString();n.response=choice;if(choice==='accept')n.progressAtAcceptance=Number(a.progress||0);
  if(choice==='accept'){a.planDate=a.planDate||{};a.planDate[n.to]=[a.planDate[n.to],localDate(new Date()),a.date].filter(Boolean).sort()[0]}
- commit(choice==='accept'?'Suggestion accepted; saved choreography unchanged':'Kept your plan unchanged');
+ commit(choice==='accept'?'Suggestion accepted; saved choreography unchanged':n.accountability?'Kept your plan unchanged':'Nudge cleared');
 }
 // Activity updates are independent of standard Nudges, plans, and Cookies.
 let activityInbox=[],activityInboxLoading=false,activityInboxError=false;
@@ -1039,7 +1039,7 @@ async function activityMessageCompose(id,parent=null){
  }catch(err){toast('Could not load recipients: '+(err.message||'Please retry'))}
 }
 
-function pulseResponse(a,n){return '<div class="pulse-nudge"><b>'+html(a.title)+'</b><div class="pulse-muted">'+html(n.kind||'Focus')+' · Suggested by '+html(member(n.from).name)+'</div><p class="pulse-hint" style="margin:6px 0">'+html(n.reason||PULSE_NUDGE_TYPES.Focus)+'</p><div class="pulse-hint">Your choice. Ownership, deadline and saved choreography stay the same.'+(n.accountability?' Accountability check-in: unanswered after 24h or accepted with no progress after 24h may cost one cookie bite. Declining is not penalised.':'')+'</div><div class="pulse-actions orbit-nudge-actions" role="group" aria-label="Respond to nudge">'+[['accept','Bring forward'],['later','Consider later'],['dismiss','Keep my plan']].map(([v,label])=>'<button class="pulse-iconbtn" data-action="pulse-ack" data-id="'+html(a.id)+'" data-nid="'+html(n.id)+'" data-choice="'+v+'">'+label+'</button>').join('')+(activityParticipant(a)?'<button class="pulse-iconbtn" data-action="activity-message" data-id="'+html(a.id)+'">Reply with Message</button>':'')+'</div></div>'}
+function pulseResponse(a,n){return '<div class="pulse-nudge"><b>'+html(a.title)+'</b><div class="pulse-muted">'+html(n.kind||'Focus')+' · Suggested by '+html(member(n.from).name)+'</div><p class="pulse-hint" style="margin:6px 0">'+html(n.reason||PULSE_NUDGE_TYPES.Focus)+'</p><div class="pulse-hint">Your choice. Ownership, deadline and saved choreography stay the same.'+(n.accountability?' Accountability check-in: unanswered after 24h or accepted with no progress after 24h may cost one cookie bite. Declining is not penalised.':'')+'</div><div class="pulse-actions orbit-nudge-actions" role="group" aria-label="Respond to nudge">'+(n.accountability?[['accept','Bring forward'],['later','Consider later'],['dismiss','Keep my plan']]:[['accept','Bring forward'],['later','Remind me later'],['dismiss','Clear']]).map(([v,label])=>'<button class="pulse-iconbtn" data-action="pulse-ack" data-id="'+html(a.id)+'" data-nid="'+html(n.id)+'" data-choice="'+v+'">'+label+'</button>').join('')+(activityParticipant(a)?'<button class="pulse-iconbtn" data-action="activity-message" data-id="'+html(a.id)+'">Reply with Message</button>':'')+'</div></div>'}
 
 function cookieHealth(a,now=Date.now(),day=localDate(new Date(now))){
  if(a.status==='Done'||a.stage==='Done'||a.status==='Cancelled'||a.stage==='Cancelled')return {bites:0,why:'Commitment closed'};
