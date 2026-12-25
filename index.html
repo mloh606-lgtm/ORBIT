@@ -951,18 +951,20 @@ function communicationRefresh(force=false){
  if(r.error)throw r.error;const rows=Array.isArray(r.data)?r.data:[],changed=!sameJson(rows,cache.rows)||cache.error;cache.rows=rows;cache.error=false;if(changed&&state.view==='pulse'&&!document.querySelector('.dragging'))render(true);
  }).catch(()=>{if(cache===communicationCache&&!cache.error){cache.error=true;if(state.view==='pulse')render(true)}}).finally(()=>{cache.busy=false});
 }
-let orbitMessagesSerial=0;
-async function orbitMessages(tab='inbox'){
+let orbitMessagesSerial=0,orbitMessagesTab='inbox',orbitMessagesBusy=false;
+async function orbitMessages(tab='inbox',refresh=false){
+ if(refresh&&(!document.getElementById('orbitMessagesList')||orbitMessagesBusy))return;
+ orbitMessagesTab=tab;orbitMessagesBusy=true;
  const serial=++orbitMessagesSerial,scope=selectedScope?.subsidiary_id,epoch=cloudAuthEpoch;
  const tabs=['inbox','sent','all'].map(t=>'<button type="button" class="btn mini '+(tab===t?'primary':'')+'" data-action="messages-tab" data-tab="'+t+'">'+({inbox:'Inbox',sent:'Sent',all:'All messages'}[t])+'</button>').join(' ');
- showModal('Messages','<div class="pulse-actions">'+tabs+'</div><div id="orbitMessagesList" style="margin-top:12px">Loading messages…</div>',()=>closeModal());
+ if(!refresh)showModal('Messages','<div class="pulse-actions">'+tabs+'</div><div id="orbitMessagesList" style="margin-top:12px">Loading messages…</div>',()=>closeModal());
  const form=document.getElementById('activeForm');form.querySelector('.modal-actions').style.display='none';
  try{const r=await cloudActivityRpc('orbit_activity_communications_v1',{p_viewed_slot:null});
  if(serial!==orbitMessagesSerial||!form.isConnected||scope!==selectedScope?.subsidiary_id||epoch!==cloudAuthEpoch)return;
  if(r.error)throw r.error;
  const rows=(Array.isArray(r.data)?r.data:[]).filter(e=>tab==='all'||(tab==='sent'?e.sent:!e.sent));
  form.querySelector('#orbitMessagesList').innerHTML=rows.map(e=>{const a=data.activities.find(x=>x.id===e.activity_id);return '<div class="pulse-nudge"><b>'+html(e.actor_name)+' → '+html((e.receipts||[]).map(x=>x.name).join(', '))+'</b><div class="micro">'+html(e.message_subject)+' · '+html(activityTime(e.created_at))+(e.unread?' · New':'')+'</div><p class="orbit-update-body">'+orbitLinkText(e.body||'')+'</p><div class="micro">Activity: '+html(a?.title||e.activity_id)+'</div><div class="pulse-actions">'+(a?'<button type="button" class="btn mini" data-action="edit-activity" data-id="'+html(a.id)+'">Open activity</button><button type="button" class="btn mini" data-action="activity-reply" data-id="'+html(a.id)+'" data-event="'+html(e.id)+'">Reply</button>':'')+(e.unread?'<button type="button" class="btn mini" data-action="activity-ack" data-id="'+html(e.id)+'">Acknowledge</button>':'')+'</div></div>'}).join('')||'<p class="micro">No messages in this view.</p>';
- }catch(e){if(form.isConnected)form.querySelector('#orbitMessagesList').textContent='Messages unavailable. Reopen to retry.'}
+ }catch(e){if(form.isConnected)form.querySelector('#orbitMessagesList').textContent='Messages unavailable. Reopen to retry.'}finally{orbitMessagesBusy=false}
 }
 function communicationPanel(){
  const key=cloudAuthEpoch+':'+selectedScope?.subsidiary_id+':'+pulsePerson(),cache=communicationCache.key===key?communicationCache:null;
@@ -971,10 +973,10 @@ function communicationPanel(){
 let activityInboxLast=0;
 async function activityInboxRefresh(force=false){
  if(!cloudReady||!cloudClient||activityInboxLoading||(!force&&(document.hidden||Date.now()-activityInboxLast<15000)))return;
- activityInboxLoading=true;activityInboxLast=Date.now();const identity=cloudEmail,epoch=cloudAuthEpoch;
+ activityInboxLoading=true;activityInboxLast=Date.now();const identity=cloudEmail,epoch=cloudAuthEpoch,scope=selectedScope?.subsidiary_id;
  try{const {data:rows,error}=await cloudActivityRpc('orbit_activity_feed',{p_activity:null,p_offset:0});if(error)throw error;
- if(!cloudReady||identity!==cloudEmail||epoch!==cloudAuthEpoch)return;
- const next=Array.isArray(rows)?rows:[],changed=!sameJson(next,activityInbox)||activityInboxError;activityInbox=next;activityInboxError=false;const mc=document.getElementById('orbitMessageCount');if(mc)mc.textContent=next.filter(e=>e.message_subject&&e.unread).length||'';
+ if(!cloudReady||identity!==cloudEmail||epoch!==cloudAuthEpoch||scope!==selectedScope?.subsidiary_id)return;
+ const next=Array.isArray(rows)?rows:[],changed=!sameJson(next,activityInbox)||activityInboxError;activityInbox=next;activityInboxError=false;if(changed&&document.getElementById('orbitMessagesList'))orbitMessages(orbitMessagesTab,true);const mc=document.getElementById('orbitMessageCount');if(mc)mc.textContent=next.filter(e=>e.message_subject&&e.unread).length||'';
  if(changed&&state.view==='pulse'&&!document.querySelector('.dragging'))render(true);
  if(changed)document.querySelector('.orbit-activity-timeline')?._refreshActivityTimeline?.();
  }catch(err){if(cloudReady&&identity===cloudEmail&&epoch===cloudAuthEpoch){const changed=!activityInboxError;activityInboxError=true;if(changed&&state.view==='pulse'&&!document.querySelector('.dragging'))render(true)}console.warn('Activity updates unavailable',err)}
@@ -1703,7 +1705,7 @@ function cloudBadge(){
   const fw=document.querySelector('.orbit-app-switch a[href*="foreward"]');if(fw){fw.href=window.ORBIT_APP_NAV.foreward(selectedScope?.subsidiary_id,['ceo','coo'].includes(selectedScope?.executive_role));fw.hidden=!scopeDirectory.some(x=>x.persona==='admin'&&['ceo','coo'].includes(x.executive_role));}
 
   orbitSetChromeMarkup('orbitCloudTopStatus','<span class="dot" style="--dot:'+(cloudStatus==='Cloud saved'?'#26A99B':'#E8954F')+'"></span><span>'+html(cloudStatus)+'</span>');
-  orbitSetChromeMarkup('orbitCloudTools','<div class="orbit-account-info"><span class="orbit-cloud-email" title="'+e+'">'+e+'</span></div><div class="orbit-account-actions"><button type="button" class="btn mini" data-action="messages-open">Messages <span id="orbitMessageCount"></span></button>'+(cloudIsAdmin?'<a class="btn mini" href="./admin.html">⚙ Settings</a>':'')+(cloudRetryAfter>Date.now()?'<button type="button" class="btn mini" id="orbitRetrySync">Retry sync</button>':'')+(cloudConflictDrafts().length?'<button type="button" class="btn mini" id="orbitExportConflicts">Export conflict drafts</button>':'')+'<button type="button" class="btn mini" id="orbitSignOut">Sign out</button></div>');
+  orbitSetChromeMarkup('orbitCloudTools','<div class="orbit-account-info"><span class="orbit-cloud-email" title="'+e+'">'+e+'</span></div><div class="orbit-account-actions"><button type="button" class="btn mini" data-action="messages-open">Messages <span id="orbitMessageCount">'+(activityInbox.filter(e=>e.message_subject&&e.unread).length||'')+'</span></button>'+(cloudIsAdmin?'<a class="btn mini" href="./admin.html">⚙ Settings</a>':'')+(cloudRetryAfter>Date.now()?'<button type="button" class="btn mini" id="orbitRetrySync">Retry sync</button>':'')+(cloudConflictDrafts().length?'<button type="button" class="btn mini" id="orbitExportConflicts">Export conflict drafts</button>':'')+'<button type="button" class="btn mini" id="orbitSignOut">Sign out</button></div>');
   const memberPick=document.getElementById('activeMember');
   if(memberPick){memberPick.disabled=false;memberPick.title='View team activities without changing your signed-in identity';}
 }
