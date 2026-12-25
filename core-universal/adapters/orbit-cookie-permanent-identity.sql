@@ -1,0 +1,15 @@
+ALTER TABLE orbit_tenant_internal.cookie_ledger ADD COLUMN member_people_id uuid;
+ALTER TABLE orbit_tenant_internal.cookie_state ADD COLUMN member_people_id uuid;
+UPDATE orbit_tenant_internal.cookie_ledger l SET member_people_id=i.people_id FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=l.subsidiary_id AND 'm'||m.member_slot=l.member_id AND (m.created_at<=l.recorded_at OR (m.created_at IS NULL AND l.actor=i.auth_user_id AND EXISTS(SELECT 1 FROM orbit_tenant_internal.operational_records o WHERE o.subsidiary_id=l.subsidiary_id AND o.collection='activities' AND o.record_id=l.activity_id AND o.body->>'ownerId'=l.member_id AND o.body->>'createdBy'=l.member_id AND (o.body->>'createdAt')::timestamptz<=l.recorded_at)));
+UPDATE orbit_tenant_internal.cookie_state l SET member_people_id=i.people_id FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=l.subsidiary_id AND 'm'||m.member_slot=l.member_id;
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.bind_cookie_people_identity() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$ DECLARE pid uuid; BEGIN
+IF TG_OP='UPDATE' THEN IF NEW.subsidiary_id IS NOT DISTINCT FROM OLD.subsidiary_id AND NEW.member_id IS NOT DISTINCT FROM OLD.member_id AND OLD.member_people_id IS NOT NULL THEN NEW.member_people_id:=OLD.member_people_id; RETURN NEW; END IF; END IF;
+SELECT i.people_id INTO STRICT pid FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=NEW.subsidiary_id AND 'm'||m.member_slot=NEW.member_id;
+IF pid IS NULL OR (NEW.member_people_id IS NOT NULL AND NEW.member_people_id<>pid) THEN RAISE EXCEPTION 'Cookie identity mismatch' USING ERRCODE='42501'; END IF; NEW.member_people_id:=pid; RETURN NEW; END $$;
+REVOKE ALL ON FUNCTION orbit_tenant_internal.bind_cookie_people_identity() FROM PUBLIC,anon,authenticated;
+CREATE TRIGGER bind_cookie_people_identity BEFORE INSERT OR UPDATE ON orbit_tenant_internal.cookie_ledger FOR EACH ROW EXECUTE FUNCTION orbit_tenant_internal.bind_cookie_people_identity();
+CREATE TRIGGER bind_cookie_people_identity BEFORE INSERT OR UPDATE ON orbit_tenant_internal.cookie_state FOR EACH ROW EXECUTE FUNCTION orbit_tenant_internal.bind_cookie_people_identity();
+ALTER TABLE orbit_tenant_internal.cookie_ledger ALTER COLUMN member_people_id SET NOT NULL;
+ALTER TABLE orbit_tenant_internal.cookie_state ALTER COLUMN member_people_id SET NOT NULL;
+CREATE OR REPLACE VIEW orbit_tenant_internal.unified_cookie_ledger AS SELECT subsidiary_id,source_path,id,recorded_at,member_id,activity_id,title,event,delta_quarters,reason,actor,period_marker,member_people_id FROM orbit_tenant_internal.cookie_ledger;
+CREATE OR REPLACE VIEW orbit_tenant_internal.unified_cookie_state AS SELECT subsidiary_id,source_path,activity_id,member_id,title,quarters,status,reasons,member_people_id FROM orbit_tenant_internal.cookie_state;
