@@ -1,0 +1,13 @@
+DO $t$ DECLARE g record; h record; a jsonb; pos bigint; p jsonb; oldpid uuid; maxid bigint; BEGIN
+SELECT s.id sid,w.payload,i.auth_user_id,i.email INTO STRICT g FROM orbit_tenant_internal.subsidiaries s JOIN orbit_tenant_internal.workspace_snapshots w ON w.subsidiary_id=s.id JOIN orbit_tenant_internal.memberships m ON m.subsidiary_id=s.id JOIN orbit_tenant_internal.identities i USING(email) WHERE s.status='active' AND m.active AND m.persona='admin' AND i.auth_user_id IS NOT NULL AND jsonb_array_length(w.payload->'activities')>0 LIMIT 1;
+PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',g.auth_user_id,'email',g.email,'role','authenticated')::text,true);
+SELECT x.item,x.ord INTO a,pos FROM jsonb_array_elements(g.payload->'activities') WITH ORDINALITY x(item,ord) LIMIT 1;
+SELECT member_people_id INTO STRICT oldpid FROM orbit_tenant_internal.cookie_state WHERE subsidiary_id=g.sid AND activity_id=a->>'id';
+SELECT i.people_id,'m'||m.member_slot mid INTO STRICT h FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=g.sid AND m.active AND m.persona<>'observer' AND i.people_id<>oldpid AND EXISTS(SELECT 1 FROM jsonb_array_elements(g.payload->'members') x WHERE x->>'id'='m'||m.member_slot) LIMIT 1;
+SELECT coalesce(max(id),0) INTO maxid FROM orbit_tenant_internal.cookie_ledger WHERE subsidiary_id=g.sid;
+p:=jsonb_set(g.payload,ARRAY['activities',(pos-1)::text,'ownerId'],to_jsonb(h.mid));
+PERFORM orbit_tenant_internal.reconcile_scoped_cookies(g.sid,p,false);
+IF NOT EXISTS(SELECT 1 FROM orbit_tenant_internal.cookie_ledger WHERE subsidiary_id=g.sid AND id>maxid AND activity_id=a->>'id' AND event='Transfer out' AND member_people_id=oldpid) OR NOT EXISTS(SELECT 1 FROM orbit_tenant_internal.cookie_ledger WHERE subsidiary_id=g.sid AND id>maxid AND activity_id=a->>'id' AND event='Transfer in' AND member_people_id=h.people_id) THEN RAISE EXCEPTION 'Transfer attribution mismatch'; END IF;
+IF NOT EXISTS(SELECT 1 FROM orbit_tenant_internal.cookie_state WHERE subsidiary_id=g.sid AND activity_id=a->>'id' AND member_people_id=h.people_id) THEN RAISE EXCEPTION 'State owner mismatch'; END IF;
+BEGIN INSERT INTO orbit_tenant_internal.cookie_ledger(subsidiary_id,member_id,activity_id,title,event,delta_quarters,reason,actor,member_people_id) VALUES(g.sid,h.mid,a->>'id','test','Assigned',4,'test',g.auth_user_id,oldpid); RAISE EXCEPTION 'Mismatch accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $t$; SELECT 'passed' cookie_transfer;
