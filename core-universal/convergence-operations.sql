@@ -1019,3 +1019,51 @@ ELSE
 END IF; RETURN NEW; END $function$
 ;
 ALTER TABLE orbit_tenant_internal.document_uploads DROP COLUMN slot;
+
+-- Retire meeting decision assignment storage; retain agenda client compatibility until roster cutover.
+LOCK TABLE public.orbit_meeting_decisions IN ACCESS EXCLUSIVE MODE;
+DO $meeting_check$ BEGIN IF EXISTS (SELECT 1 FROM public.orbit_meeting_decisions d WHERE (d.assignee_slot IS NULL) <> (d.assignee_people_id IS NULL) OR (d.assignee_slot IS NOT NULL AND NOT EXISTS (SELECT 1 FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=d.legacy_subsidiary_id AND m.member_slot=d.assignee_slot AND i.people_id=d.assignee_people_id))) THEN RAISE EXCEPTION 'Meeting assignee People mapping unresolved'; END IF; END $meeting_check$;
+CREATE OR REPLACE FUNCTION public.orbit_record_meeting_decision_v1(p_subsidiary uuid, p_request uuid, p_week date, p_decision text, p_disposition text, p_followup text, p_due date, p_assignee smallint)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+ SET lock_timeout TO '5s'
+AS $function$
+DECLARE t orbit_tenant_internal.intray_requests%rowtype; f uuid; d uuid; assignee_name text; assignee_pid uuid; today date := (now() at time zone 'Asia/Kuala_Lumpur')::date;
+BEGIN
+IF auth.uid() IS NULL OR NOT EXISTS(SELECT 1 FROM orbit_tenant_internal.authorized_workspaces() a WHERE a.subsidiary_id=p_subsidiary AND a.persona='admin') THEN RAISE EXCEPTION 'Administrator required' USING ERRCODE='42501'; END IF;
+IF p_assignee IS NOT NULL THEN SELECT i.display_name,i.people_id INTO assignee_name,assignee_pid FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=p_subsidiary AND m.member_slot=p_assignee AND m.active; IF NOT FOUND OR assignee_pid IS NULL THEN RAISE EXCEPTION 'Invalid assignee'; END IF; END IF;
+IF p_week IS NULL OR extract(isodow from p_week)<>1 OR p_week>today OR p_disposition IS NULL OR p_disposition NOT IN ('Resolved','Carry forward','Follow-up') OR length(btrim(coalesce(p_decision,''))) NOT BETWEEN 5 AND 4000 THEN RAISE EXCEPTION 'Invalid meeting decision'; END IF;
+IF p_disposition='Follow-up' THEN
+IF length(btrim(coalesce(p_followup,''))) NOT BETWEEN 5 AND 200 OR p_due IS NULL OR p_due<today THEN RAISE EXCEPTION 'Follow-up title and delivery date required'; END IF;
+f:=gen_random_uuid();
+PERFORM orbit_tenant_internal.scoped_intray(p_subsidiary,'drop',f,NULL,NULL,jsonb_build_object('title',btrim(p_followup),'description','[FOREWARD Action] [Meeting follow-up] '||btrim(p_decision)||chr(10)||'Related agenda request: '||p_request::text,'due_date',p_due));
+END IF;
+SELECT * INTO t FROM orbit_tenant_internal.intray_requests WHERE subsidiary_id=p_subsidiary AND id=p_request AND attention_activity_id IS NULL FOR UPDATE;
+IF NOT FOUND OR (coalesce(t.description,'') NOT ILIKE '[FOREWARD Discussion]%' AND coalesce(t.description,'') NOT ILIKE '[AGENDA Manual]%') THEN RAISE EXCEPTION 'Agenda item unavailable'; END IF;
+IF p_week+6<(t.created_at at time zone 'Asia/Kuala_Lumpur')::date THEN RAISE EXCEPTION 'Invalid meeting week'; END IF;
+IF EXISTS(SELECT 1 FROM public.orbit_meeting_decisions WHERE legacy_subsidiary_id=p_subsidiary AND request_id=p_request AND meeting_week>=p_week) THEN RAISE EXCEPTION 'Decision already recorded for this or a later week'; END IF;
+INSERT INTO public.orbit_meeting_decisions(legacy_subsidiary_id,request_id,meeting_week,decision,disposition,followup_id,created_by,assignee_people_id,assignee_name) VALUES(p_subsidiary,p_request,p_week,btrim(p_decision),p_disposition,f,auth.uid(),assignee_pid,assignee_name) RETURNING id INTO d;
+RETURN d;
+END $function$
+;
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.meeting_people_guard_v1()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$begin
+if TG_OP='UPDATE' then raise exception 'Meeting decision history is immutable'; end if;
+new.creator_people_id:=orbit_tenant_internal.direction_actor_people_v1(new.legacy_subsidiary_id,new.created_by);
+if new.assignee_people_id is not null and not exists (select 1 from orbit_tenant_internal.memberships m join orbit_tenant_internal.identities i using(email) where m.subsidiary_id=new.legacy_subsidiary_id and i.people_id=new.assignee_people_id and m.active) then raise exception 'Meeting assignee requires People ID' using errcode='42501'; end if;
+return new; end;$function$
+;
+CREATE OR REPLACE FUNCTION public.orbit_weekly_agenda_v1(p_subsidiary uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$ DECLARE scope record; BEGIN SELECT * INTO scope FROM orbit_tenant_internal.authorized_workspaces() a WHERE a.subsidiary_id=p_subsidiary; IF NOT FOUND THEN RAISE EXCEPTION 'Workspace access denied' USING ERRCODE='42501'; END IF; RETURN jsonb_build_object('subsidiary_id',p_subsidiary,'name',scope.name,'admin',scope.persona='admin','activities',coalesce(orbit_tenant_internal.read_snapshot(p_subsidiary)->'payload'->'activities','[]'::jsonb),'rows',coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.created_at,t.id) FROM (SELECT id,title,description,status,due_date,created_at FROM orbit_tenant_internal.intray_requests WHERE subsidiary_id=p_subsidiary AND attention_activity_id IS NULL AND (description ILIKE '[FOREWARD Discussion]%' OR description ILIKE '[AGENDA Manual]%')) t),'[]'::jsonb),'decisions',coalesce((SELECT jsonb_agg(to_jsonb(d)||jsonb_build_object('assignee_slot',(SELECT m.member_slot FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=d.legacy_subsidiary_id AND i.people_id=d.assignee_people_id)) ORDER BY d.meeting_week,d.id) FROM public.orbit_meeting_decisions d WHERE d.legacy_subsidiary_id=p_subsidiary),'[]'::jsonb),'roster',CASE WHEN scope.persona='admin' THEN coalesce((SELECT jsonb_agg(jsonb_build_object('member_slot',m.member_slot,'display_name',i.display_name) ORDER BY m.member_slot) FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=p_subsidiary AND m.active AND m.persona<>'observer' AND m.member_slot IS NOT NULL),'[]'::jsonb) ELSE '[]'::jsonb END); END $function$
+;
+ALTER TABLE public.orbit_meeting_decisions DROP COLUMN assignee_slot;
