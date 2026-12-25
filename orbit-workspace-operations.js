@@ -1,20 +1,25 @@
 /* In-tray and Recovery use the shared ORBIT shell and authenticated workspace context. */
 (function(global){'use strict';
-const endpoints={intray:'orbit_scoped_intray_v4',recovery:'orbit_scoped_recovery_v4'};
-const actions={intray:['list','drop','route','retire'],recovery:['list','checkpoint','export','preview','restore']};
+const endpoints={intray:'orbit_scoped_intray_v4',recovery:'orbit_recovery_list_v5'};
+const actions={intray:['list','drop','route','retire'],recovery:['list','status','settings','checkpoint','export','preview','restore','prune','clear']};
 function gateway(o){
  const sid=o.scope.subsidiary_id;
- const guard=()=>{if(o.scope.status!=='active'||!o.authorized())throw Error('Workspace access changed')};
+ const guard=()=>{if(!['active','legacy'].includes(o.scope.status)||!o.authorized())throw Error('Workspace access changed')};
  const verify=r=>{guard();if(r?.subsidiary_id!==sid)throw Error('Workspace mismatch');return r};
  return {async read(){guard();return verify(await o.read())},async call(panel,action,args={}){
   guard();if(!Object.hasOwn(endpoints,panel)||!actions[panel].includes(action))throw Error('Invalid workspace operation');
-  const {data,error}=await o.rpc(endpoints[panel],{...args,p_subsidiary:sid,p_action:action});guard();if(error)throw error;return verify(data)
+  const routes={list:'list',status:'status',settings:'settings',checkpoint:'checkpoint',export:'export',preview:'restore',restore:'restore',prune:'retention',clear:'retention'};
+  if(panel==='intray'&&o.scope.status!=='active')throw Error('Workspace access changed');
+  const params={...args,p_subsidiary:sid};
+  if(panel==='intray'||['preview','restore','prune','clear'].includes(action))params.p_action=action;
+  if(panel==='recovery'&&action==='preview')params.p_confirm=null;
+  const {data,error}=await o.rpc(panel==='recovery'?'orbit_recovery_'+routes[action]+'_v5':endpoints[panel],params);guard();if(error)throw error;return verify(data)
  }};
 }
 let active=null;
 function close(force=false){return active?active.close(force):true}
 async function open(panel,o){
- if(!Object.hasOwn(endpoints,panel)||o.scope.status!=='active'||!o.authorized()||!close())return false;
+ if(!Object.hasOwn(endpoints,panel)||(!['active','legacy'].includes(o.scope.status)||(panel==='intray'&&o.scope.status!=='active'))||!o.authorized()||!close())return false;
  const name=panel==='intray'?'In-tray':'Recovery',g=gateway(o),dialog=document.createElement('dialog'),host=document.createElement('div');
  dialog.setAttribute('aria-label',name);dialog.style.cssText='width:min(850px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;border:1px solid #d8dbe7;border-radius:12px;background:white;color:#252a40';
  dialog.append(host);const root=host.attachShadow({mode:'open'});
