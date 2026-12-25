@@ -25,6 +25,7 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
 .small{font-size:12px}.notice{padding:13px 16px;border-radius:10px;background:#f1efff;color:#5044a0;margin:14px 0;line-height:1.55}
 #message{margin-bottom:18px;min-height:10px;color:#355e52}#message.error{color:#ae344f}.hide{display:none!important}
 @media(max-width:700px){.grid{grid-template-columns:1fr}.shell{padding:20px 12px}.panel{padding:16px}.top{align-items:flex-start}td,th{padding:9px 5px}}
+ .settings-description{display:block;font-size:11px;line-height:1.35;font-weight:400;opacity:.8;margin-top:3px}.authority-guide{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:8px;margin:12px 0}.authority-guide div{border:1px solid #dcdce5;border-radius:8px;padding:10px}.authority-guide dt{font-weight:600;font-size:13px}.authority-guide dd{margin:4px 0 0;font-size:12px;line-height:1.4}.settings-group button,.settings-group a{text-align:left}
 </style>
 
 <style id="orbit-harmony-261217">
@@ -282,7 +283,7 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
  <div class="tablewrap"><table><thead><tr><th>Subsidiary</th><th>Workspace status</th><th>Team</th></tr></thead><tbody id="tenantRows"></tbody></table></div>
  </section>
  <section class="panel" data-settings="subsidiaries" hidden>
- <h2>Assigned Authority</h2><p class="muted small">Manage five independent permissions for eligible administrators.</p>
+ <h2>Assigned Authority</h2><p class="muted small">Manage five independent permissions for eligible administrators. Each grant applies only to the selected subsidiary.</p><dl class="authority-guide"><div><dt>FOREWARD</dt><dd>Access the executive workspace.</dd></div><div><dt>Executive Nudge</dt><dd>Send executive Nudges and update requests.</dd></div><div><dt>Nudge Override</dt><dd>Override the standard 24-hour safeguard.</dd></div><div><dt>In-tray Submission</dt><dd>Submit executive directions into ORBIT.</dd></div><div><dt>Attention</dt><dd>Manage executive attention within assigned permissions.</dd></div></dl>
  <p class="muted small">Permissions apply only to the selected subsidiary. Draft memberships do not grant live access.</p>
  <div class="grid"><div class="field"><label for="execKitFilter">Subsidiary</label><select id="execKitFilter" disabled></select></div><div class="field"><label for="execKitView">Show</label><select id="execKitView"><option value="assigned">Assigned permissions</option><option value="eligible">Eligible for assignment</option><option value="all">All memberships</option></select></div></div>
  <div class="tablewrap authority-register"><table><thead><tr><th>Person</th><th>Subsidiary</th><th>FOREWARD</th><th>Executive Nudge</th><th>Nudge Override</th><th>In-tray Submission</th><th>Attention</th></tr></thead><tbody id="execKitRows"></tbody></table></div>
@@ -482,15 +483,16 @@ function select(key,update=true){if(!available.has(key))return;const part=scope.
  if(update){const loc=new URL(location.href);loc.searchParams.set('subsidiary',scope.sid);loc.searchParams.set('section',key);history.replaceState(null,'',loc.href)}
  if(key==='team')mountTeam();if(key==='people')loadPeople();
 }
-function configure(config){scope=config;available=new Set();nav.replaceChildren();$('settingsTitle').textContent=scope.name+' · Settings & Governance';$('settingsScope').textContent=scope.legacy?'Settings for this workspace. Group administration is separate.':'Settings for this company only. Group administration and original NexPipo configuration are separate.';
+const settingsDescriptions={"organisation":"Company profile and operating settings","commercial":"Commercial stages and reporting","editions":"Workspace terminology and templates","team":"Membership, invitations and access","access":"Personas and account protection","recovery":"Protected revisions and restoration","recording":"Recording retention and storage","health":"Security and operational checks","deployment":"Release version and deployment checks","integration":"Reconciliation and recovery receipts","people":"One identity across the group","subsidiaries":"Company setup and executive authority"};
+function configure(config){scope=config;available=new Set();nav.replaceChildren();$('settingsTitle').textContent=scope.name+(scope.superAdmin?' · Super Admin Kit':' · Settings & Governance');$('settingsScope').textContent=scope.legacy?'Settings for this workspace. Group administration is separate.':'Settings for this company only. Group administration and original NexPipo configuration are separate.';
  $('settingsBack').href='./index.html?subsidiary='+encodeURIComponent(scope.sid);
  const ret=params.get('returnWorkspace');if(scope.legacy&&scope.superAdmin&&ret&&ret!==scope.sid&&/^[0-9a-f-]{36}$/i.test(ret)){const back=document.createElement('a');back.className='btn';back.href=url(ret,'organisation');back.textContent='Return to selected company settings';$('settingsScope').after(back);}
  const groups=scope.legacy?[['Organisation',['organisation','commercial','editions']],['People & access',['team','access']],['System',['recovery','recording','health','deployment','integration']]]:[['Organisation',['organisation']],['People & access',['team','access']],['System',['recovery']]];
- if(scope.superAdmin)groups.push(['Group governance',['people','subsidiaries']]);
+ if(scope.superAdmin)groups.unshift(['Group governance',['people','subsidiaries']]);
  for(const [heading,keys] of groups){const group=document.createElement('div');group.className='settings-group';const title=document.createElement('div');title.className='settings-group-title';title.textContent=heading;group.append(title);
- for(const key of keys){available.add(key);const b=document.createElement('button');b.type='button';b.dataset.key=key;b.textContent=labels[key];b.onclick=()=>select(key);group.append(b)}nav.append(group)}
+ for(const key of keys){available.add(key);const b=document.createElement('button');b.type='button';b.dataset.key=key;b.textContent=labels[key];const hint=document.createElement('small');hint.className='settings-description';hint.textContent=settingsDescriptions[key]||'';b.append(hint);b.onclick=()=>select(key);group.append(b)}nav.append(group)}
  if(!scope.legacy&&scope.superAdmin){const group=document.createElement('div');group.className='settings-group';const title=document.createElement('div');title.className='settings-group-title';title.textContent='Original NexPipo settings';group.append(title);
- for(const key of ['organisation','commercial','editions','access','recording','health','deployment','integration']){const a=document.createElement('a');a.className='btn';a.href=url(legacyId,key,scope.sid);a.textContent=labels[key];group.append(a)}nav.append(group)}
+ for(const key of ['organisation','commercial','editions','access','recording','health','deployment','integration']){const a=document.createElement('a');a.className='btn';a.href=url(legacyId,key,scope.sid);a.textContent=labels[key];const hint=document.createElement('small');hint.className='settings-description';hint.textContent=settingsDescriptions[key]||'';a.append(hint);group.append(a)}nav.append(group)}
  select(available.has(params.get('section'))?params.get('section'):'organisation',false);
  $('orgForm').addEventListener('invalid',e=>{const part=e.target.closest('[data-settings-part]');if(part)select(part.dataset.settingsPart)},true);
 }
