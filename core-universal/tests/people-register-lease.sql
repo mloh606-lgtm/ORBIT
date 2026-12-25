@@ -1,0 +1,11 @@
+DO $t$ DECLARE g record; tok uuid:=gen_random_uuid(); r jsonb; rid text; rev bigint; fields jsonb:=jsonb_build_object('title','Lease certification','date',current_date::text); BEGIN
+SELECT m.subsidiary_id,i.auth_user_id,i.email,w.revision INTO STRICT g FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) JOIN orbit_tenant_internal.subsidiaries s ON s.id=m.subsidiary_id JOIN orbit_tenant_internal.workspace_snapshots w ON w.subsidiary_id=s.id WHERE s.status='active' AND m.active AND m.persona='admin' AND i.auth_user_id IS NOT NULL LIMIT 1;
+PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',g.auth_user_id,'email',g.email,'role','authenticated')::text,true);
+r:=orbit_tenant_internal.register_command(g.subsidiary_id,g.revision,'meetingAgenda',NULL,NULL,'create',fields); rid:=r->>'record_id'; rev:=(r->>'revision')::bigint;
+BEGIN PERFORM orbit_tenant_internal.register_command(g.subsidiary_id,rev,'meetingAgenda',rid,tok,'save',fields); RAISE EXCEPTION 'Missing lease accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+r:=orbit_tenant_internal.register_command(g.subsidiary_id,rev,'meetingAgenda',rid,tok,'acquire','{}'); IF r->>'acquired' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Acquire failed'; END IF;
+BEGIN PERFORM orbit_tenant_internal.register_command(g.subsidiary_id,rev,'meetingAgenda',rid,gen_random_uuid(),'save',fields); RAISE EXCEPTION 'Wrong token accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+r:=orbit_tenant_internal.register_command(g.subsidiary_id,rev,'meetingAgenda',rid,tok,'save',fields||'{"title":"Certified edit"}'); IF (r->>'revision')::bigint<>rev+1 THEN RAISE EXCEPTION 'Revision mismatch'; END IF;
+IF NOT EXISTS(SELECT 1 FROM orbit_tenant_internal.operational_records WHERE subsidiary_id=g.subsidiary_id AND collection='meetingAgenda' AND record_id=rid AND body->>'title'='Certified edit') THEN RAISE EXCEPTION 'Persist mismatch'; END IF;
+IF EXISTS(SELECT 1 FROM orbit_tenant_internal.unified_edit_leases WHERE subsidiary_id=g.subsidiary_id AND activity_id='meetingAgenda:'||rid) THEN RAISE EXCEPTION 'Lease not released'; END IF;
+END $t$; SELECT 'passed' register_write;
