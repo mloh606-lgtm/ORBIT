@@ -78,19 +78,19 @@ function open(initial=""){
   try{
    const rows=await rpc(c,"orbit_calendar_events_v2",range(from.value,to.value));
    if(!Array.isArray(rows))throw Error("Invalid appointments response");
-   if(dialog!==d)return;events.replaceChildren(el("h3",rows.length+" Google appointments"));
+   const canAssign=["admin","lead","pm"].includes(x.persona)&&x.status==="active";const people=canAssign?await rpc(c,"orbit_calendar_assignment_people_v1"):[];if(dialog!==d)return;events.replaceChildren(el("h3",rows.length+" Google appointments"));
    for(const e of rows){const row=el("div");row.style.cssText="border-top:1px solid #e5e1ee;padding:9px 0;overflow-wrap:anywhere";
     row.append(el("strong",e.title||"Untitled appointment"),el("div",when(e)));
     if(e.location)row.append(el("div",e.location));if(e.internal_notes)row.append(el("p",e.internal_notes));
     if(e.google_url){try{const u=new URL(e.google_url);if(u.protocol==="https:"&&["calendar.google.com","www.google.com"].includes(u.hostname)){const a=el("a","Open in Google Calendar");a.href=u.href;a.target="_blank";a.rel="noopener noreferrer";row.append(a)}}catch{}}
     if(x.persona!=="observer"&&["admin","lead","pm"].includes(x.persona)&&x.status==="active"&&e.owner_slot==null){
-     const customer=el("select"),notes=el("textarea");notes.maxLength=3000;notes.value=e.internal_notes||"";notes.rows=2;
+     const owner=el("select"),customer=el("select"),notes=el("textarea");notes.maxLength=3000;notes.value=e.internal_notes||"";notes.rows=2;
      const empty=el("option","Unassigned");empty.value="";customer.append(empty);
      for(const item of c.context().customers||[]){const opt=el("option",item.name||item.id);opt.value=item.id;customer.append(opt)}
      if(e.customer_id&&![...customer.options].some(o=>o.value===e.customer_id)){const opt=el("option","Existing customer");opt.value=e.customer_id;customer.append(opt)}
-     customer.value=e.customer_id||"";
-     for(const [name,input] of [["Customer",customer],["Internal notes",notes]]){const l=el("label",name+": ");l.style.cssText="display:block;margin-top:6px";input.style.maxWidth="100%";l.append(input);row.append(l)}
-     row.append(button("Save ORBIT details",()=>run(async()=>{await rpc(c,"orbit_calendar_assignment_v2",{p_source:e.source_id,p_event:e.event_id,p_customer:customer.value||null,p_people:e.owner_people_id||null,p_notes:notes.value});await loadEvents();status.textContent="ORBIT details saved."})));
+     customer.value=e.customer_id||"";const none=el("option","Unassigned");none.value="";owner.append(none);for(const person of people){const opt=el("option",person.display_name);opt.value=person.people_id;owner.append(opt)}if(e.owner_people_id&&![...owner.options].some(o=>o.value===e.owner_people_id)){const opt=el("option","Previous assignee (no longer eligible)");opt.value=e.owner_people_id;opt.disabled=true;owner.append(opt)}owner.value=e.owner_people_id||"";
+     for(const [name,input] of [["Assigned person",owner],["Customer",customer],["Internal notes",notes]]){const l=el("label",name+": ");l.style.cssText="display:block;margin-top:6px";input.style.maxWidth="100%";l.append(input);row.append(l)}
+     row.append(button("Save ORBIT details",()=>run(async()=>{await rpc(c,"orbit_calendar_assignment_v2",{p_source:e.source_id,p_event:e.event_id,p_customer:customer.value||null,p_people:owner.value||null,p_notes:notes.value});await loadEvents();status.textContent="ORBIT details saved."})));
     }
     events.append(row);
    }
