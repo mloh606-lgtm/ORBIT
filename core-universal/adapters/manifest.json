@@ -1,0 +1,130 @@
+{
+  "core_version": "0.2.0",
+  "installation_order": [
+    "orbit-identity.sql",
+    "orbit-deep-identity.sql",
+    "orbit-reverse-identity.sql",
+    "orbit-authority.sql",
+    "orbit-plan-persistence.sql",
+    "orbit-trail-persistence.sql",
+    "orbit-choreography-persistence.sql",
+    "orbit-nudge-persistence.sql",
+    "orbit-nudge-response-persistence.sql",
+    "orbit-historical-completion-evidence.sql",
+    "orbit-memory-attribution.sql",
+    "orbit-reopening-lifecycle.sql",
+    "orbit-recovery-persistence.sql",
+    "orbit-capacity-persistence.sql"
+  ],
+  "source_inventory": [
+    {
+      "file": "orbit-identity.sql",
+      "sha": "0a03d989c1622f5e0920946488573523d2d7ad4a",
+      "functions": [
+        "orbit_core_adapter.people_id",
+        "orbit_core_adapter.activity_identity"
+      ]
+    },
+    {
+      "file": "orbit-deep-identity.sql",
+      "sha": "5f8daa2bde7bea80c4d2d48bdc066224ef87e31f",
+      "functions": [
+        "orbit_core_adapter.map_event",
+        "orbit_core_adapter.activity_deep_identity"
+      ]
+    },
+    {
+      "file": "orbit-reverse-identity.sql",
+      "sha": "8d9e1623752d705bb5f3d344b8ef02994b8f4aa0",
+      "functions": [
+        "orbit_core_adapter.member_slot",
+        "orbit_core_adapter.activity_legacy_identity",
+        "orbit_core_adapter.map_legacy_event",
+        "orbit_core_adapter.activity_deep_legacy_identity"
+      ]
+    },
+    {
+      "file": "orbit-authority.sql",
+      "sha": "15b9615a0dbfd9b0630b447a7688f572cc909545",
+      "functions": [
+        "orbit_core_adapter.actor_context",
+        "orbit_core_adapter.nudge_actor_context"
+      ]
+    },
+    {
+      "file": "orbit-plan-persistence.sql",
+      "sha": "4b910851af2eef4c4272c4e711e94255e28e6604",
+      "functions": [
+        "orbit_core_adapter.plan_activity"
+      ]
+    },
+    {
+      "file": "orbit-trail-persistence.sql",
+      "sha": "8fb3fdfb3173168fbf3f7826796fe2512e923d3b",
+      "functions": [
+        "orbit_core_adapter.transition_activity"
+      ]
+    },
+    {
+      "file": "orbit-choreography-persistence.sql",
+      "sha": "b3823e58a3ed53cade63623d7513a8df806f3377",
+      "functions": [
+        "orbit_core_adapter.move_ranked_activity"
+      ]
+    },
+    {
+      "file": "orbit-nudge-persistence.sql",
+      "sha": "fb3091c945241212a7006a6f2a1a9c7da5f173c0",
+      "functions": [
+        "orbit_core_adapter.send_executive_nudge"
+      ]
+    },
+    {
+      "file": "orbit-nudge-response-persistence.sql",
+      "sha": "bfdb46f445b4d8633474f96427950051ce415ee7",
+      "functions": [
+        "orbit_core_adapter.respond_nudge"
+      ]
+    },
+    {
+      "file": "orbit-historical-completion-evidence.sql",
+      "sha": "a84b9e59a749b5d93dc1435fabc59edc8eb143fa",
+      "functions": [
+        "orbit_tenant_internal.has_historical_completion"
+      ]
+    },
+    {
+      "file": "orbit-memory-attribution.sql",
+      "sha": "4576bef727c897d16fcc6d545aac0ff349e3cc01",
+      "functions": [
+        "orbit_activity_internal.memory_actor_guard_v1"
+      ]
+    },
+    {
+      "file": "orbit-reopening-lifecycle.sql",
+      "sha": "c02b7efcad0e72955611555fe33282a8bb0c76e9",
+      "functions": [
+        "orbit_tenant_internal.lifecycle"
+      ]
+    },
+    {
+      "file": "orbit-recovery-persistence.sql",
+      "sha": "bccfacad1b38280443365393d238ca45b733314e",
+      "functions": [
+        "orbit_tenant_internal.recovery_candidate"
+      ]
+    },
+    {
+      "file": "orbit-capacity-persistence.sql",
+      "sha": "163fcdfd20fa1b901836da4e895cce146c22e186",
+      "functions": [
+        "orbit_tenant_internal.reconcile_scoped_cookies",
+        "orbit_tenant_internal.shared_capacity"
+      ]
+    }
+  ],
+  "superseded": [
+    "orbit-completion-lifecycle.sql"
+  ],
+  "status": "inventory verified; consolidated installation pending"
+}
