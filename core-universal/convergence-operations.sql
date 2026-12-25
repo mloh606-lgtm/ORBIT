@@ -774,3 +774,94 @@ ALTER TABLE public.orbit_milestones DROP COLUMN owner_slot;
 ALTER TABLE public.orbit_risks DROP COLUMN owner_slot;
 DROP TRIGGER bind_operational_people_identity ON orbit_private.orbit_intray_retired_storage;
 ALTER TABLE orbit_private.orbit_intray_retired_storage DROP COLUMN assigned_slot;
+
+-- Retire physical event actor slots after preserving historical People attribution.
+LOCK TABLE orbit_activity_internal.events IN ACCESS EXCLUSIVE MODE;
+DO $event_check$ BEGIN
+ IF EXISTS (SELECT 1 FROM orbit_activity_internal.events e WHERE e.actor_slot ~ '^m[0-9]+$' AND (e.actor_people_id IS NULL OR NOT EXISTS (SELECT 1 FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=e.subsidiary_id AND 'm'||m.member_slot=e.actor_slot AND i.people_id=e.actor_people_id))) THEN RAISE EXCEPTION 'Event actor People mapping unresolved'; END IF;
+END $event_check$;
+CREATE OR REPLACE FUNCTION public.orbit_activity_feed_v1(p_subsidiary uuid, p_activity text DEFAULT NULL::text, p_offset integer DEFAULT 0)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE actor record; payload jsonb; slot text; result jsonb;
+BEGIN
+SELECT m.email,m.member_slot INTO actor FROM orbit_tenant_internal.authorized_workspaces() w JOIN orbit_tenant_internal.memberships m ON m.subsidiary_id=w.subsidiary_id JOIN orbit_tenant_internal.identities i ON i.email=m.email WHERE w.subsidiary_id=p_subsidiary AND w.persona<>'observer' AND m.active AND m.member_slot IS NOT NULL AND i.auth_user_id=auth.uid() AND i.email=lower(auth.jwt()->>'email');
+IF NOT FOUND THEN RAISE EXCEPTION 'Activity access denied' USING ERRCODE='42501'; END IF;
+slot:='m'||actor.member_slot;
+payload:=orbit_tenant_internal.assemble_operational_payload(p_subsidiary);
+IF p_activity IS NOT NULL AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(payload->'activities') v WHERE v->>'id'=p_activity AND orbit_activity_internal.participant(v,slot)) THEN RAISE EXCEPTION 'Activity access denied' USING ERRCODE='42501'; END IF;
+SELECT coalesce(jsonb_agg(to_jsonb(q) ORDER BY q.created_at DESC,q.id DESC),'[]'::jsonb) INTO result FROM (
+SELECT e.id,e.activity_id,e.kind,e.actor_name,e.body,e.created_at,e.source_key,e.message_subject,e.reply_to_event_id,e.actor_people_id,(r.event_id IS NOT NULL AND r.acknowledged_at IS NULL) unread,(SELECT coalesce(jsonb_agg(jsonb_build_object('name',rr.recipient_name,'people_id',rr.recipient_people_id,'acknowledged_at',rr.acknowledged_at) ORDER BY rr.recipient_name),'[]'::jsonb) FROM orbit_activity_internal.receipts rr WHERE rr.event_id=e.id) receipts
+FROM orbit_activity_internal.events e LEFT JOIN orbit_activity_internal.receipts r ON r.event_id=e.id AND r.recipient_email=actor.email
+WHERE e.subsidiary_id=p_subsidiary AND ((p_activity IS NOT NULL AND e.activity_id=p_activity) OR (p_activity IS NULL AND r.event_id IS NOT NULL AND r.acknowledged_at IS NULL AND EXISTS(SELECT 1 FROM jsonb_array_elements(payload->'activities') v WHERE v->>'id'=e.activity_id AND orbit_activity_internal.participant(v,slot))))
+ORDER BY e.created_at DESC,e.id DESC LIMIT (CASE WHEN p_activity IS NULL THEN NULL ELSE 100 END) OFFSET (CASE WHEN p_activity IS NULL THEN 0 ELSE greatest(coalesce(p_offset,0),0) END)) q;
+RETURN result;
+END $function$
+;
+CREATE OR REPLACE FUNCTION public.orbit_activity_update_v1(p_subsidiary uuid, p_activity text, p_kind text, p_body text, p_request uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+ SET lock_timeout TO '5s'
+AS $function$
+declare actor record; a jsonb; slot text; existing orbit_activity_internal.events; payload jsonb; eid uuid;
+begin
+if not exists(select 1 from orbit_tenant_internal.authorized_workspaces() w where w.subsidiary_id=p_subsidiary and w.persona<>'observer') then raise exception 'Activity access denied' using errcode='42501'; end if;
+select * into strict actor from orbit_tenant_internal.universal_activity_actor(p_subsidiary);
+slot:='m'||actor.member_slot;
+if p_request is null or p_kind is null or p_kind not in ('Progress update','Issue','Clarification','Reply') or length(btrim(coalesce(p_body,''))) not between 1 and 2000 then raise exception 'Enter an update (1–2000 characters)'; end if;
+select w.payload into strict payload from orbit_tenant_internal.lock_activity_workspace(p_subsidiary) w;
+select v into a from jsonb_array_elements(payload->'activities') v where v->>'id'=p_activity;
+if a is null or not orbit_activity_internal.participant(a,slot) then raise exception 'Activity access denied' using errcode='42501'; end if;
+select * into existing from orbit_activity_internal.events where id=p_request;
+if existing.id is not null then
+if existing.subsidiary_id=p_subsidiary and existing.activity_id=p_activity and existing.kind=p_kind and existing.body=btrim(p_body) and existing.actor_people_id=(select i.people_id from orbit_tenant_internal.identities i where i.email=actor.email) then return p_request; end if;
+raise exception 'Update identifier already used'; end if;
+if lower(coalesce(a->>'status','')) in ('cancelled','canceled','archived') or lower(coalesce(a->>'stage','')) in ('cancelled','canceled','archived') then raise exception 'Activity is cancelled or archived'; end if;
+eid:=orbit_activity_internal.emit_universal(p_subsidiary,a,p_kind,slot,btrim(p_body),true,null,now(),p_request);
+if eid is null then raise exception 'Update identifier already used'; end if;
+perform orbit_tenant_internal.record_subsidiary_audit(actor.email,'shared_activity_update',jsonb_build_object('subsidiary_id',p_subsidiary,'activity_id',p_activity,'event_id',p_request));
+return eid;
+end $function$
+;
+CREATE OR REPLACE FUNCTION orbit_activity_internal.emit_universal(sid uuid, a jsonb, k text, s text, b text, notify boolean, sk text, event_time timestamp with time zone, event_id uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare eid uuid; actor text; pid uuid;
+begin
+select coalesce(nullif(i.display_name,''),'Member '||m.member_slot),i.people_id into actor,pid from orbit_tenant_internal.memberships m join orbit_tenant_internal.identities i using(email) where m.subsidiary_id=sid and 'm'||m.member_slot=s;
+if s ~ '^m[0-9]+$' and pid is null then raise exception 'Operational event People identity missing' using errcode='42501'; end if;
+insert into orbit_activity_internal.events(id,subsidiary_id,activity_id,kind,actor_name,actor_people_id,body,created_at,source_key) values(event_id,sid,a->>'id',k,coalesce(actor,'System'),pid,left(coalesce(b,''),2000),event_time,sk) on conflict do nothing returning id into eid;
+if eid is not null and notify then
+insert into orbit_activity_internal.receipts(event_id,recipient_email,recipient_name,recipient_people_id) select eid,m.email,coalesce(nullif(i.display_name,''),'Member '||m.member_slot),i.people_id from orbit_tenant_internal.memberships m join orbit_tenant_internal.identities i using(email) where m.subsidiary_id=sid and m.active and 'm'||m.member_slot is distinct from s and (case when s=a->>'createdBy' then 'm'||m.member_slot in (a->>'ownerId',a->>'coLeadId') else 'm'||m.member_slot=a->>'createdBy' end);
+end if;
+return eid;
+end $function$
+;
+CREATE OR REPLACE FUNCTION orbit_activity_internal.memory_actor_guard_v1()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE pid uuid;
+BEGIN
+IF new.kind NOT IN ('Activity created','Checklist updated','Completion submitted','Progress update') THEN RETURN new; END IF;
+IF new.actor_people_id IS NULL THEN
+ IF new.actor_name='System' THEN RETURN new; END IF;
+ RAISE EXCEPTION 'Operational event People identity missing' USING ERRCODE='42501';
+END IF;
+SELECT i.people_id INTO pid FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email)
+WHERE m.subsidiary_id=new.subsidiary_id AND i.people_id=new.actor_people_id AND (m.created_at<=new.created_at OR (m.created_at IS NULL AND m.active AND m.persona<>'observer' AND i.auth_user_id=auth.uid() AND lower(i.email)=lower(auth.jwt()->>'email') AND new.actor_people_id=i.people_id AND new.created_at>=transaction_timestamp() AND new.created_at<=clock_timestamp()));
+IF pid IS NULL OR new.actor_people_id<>pid THEN RAISE EXCEPTION 'Operational event People identity mismatch' USING ERRCODE='42501'; END IF;
+new.actor_people_id:=pid; RETURN new;
+END $function$
+;
+ALTER TABLE orbit_activity_internal.events DROP COLUMN actor_slot;
