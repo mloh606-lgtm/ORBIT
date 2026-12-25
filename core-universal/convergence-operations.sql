@@ -1785,3 +1785,89 @@ BEGIN
  SELECT revision INTO STRICT mirror_revision FROM orbit_tenant_internal.record_sets WHERE subsidiary_id=sid;
  IF actual_revision<>w.revision+1 OR mirror_revision<>actual_revision OR actual_payload IS DISTINCT FROM nextp OR orbit_tenant_internal.assemble_operational_payload_raw(sid) IS DISTINCT FROM nextp THEN RAISE EXCEPTION 'Placeholder migration persistence mismatch'; END IF;
 END $cleanup$;
+
+-- Bind the existing membership register to its permanent People identity. Retain the temporary slot field only for legacy workspace compatibility.
+LOCK TABLE orbit_tenant_internal.identities,orbit_tenant_internal.memberships IN SHARE ROW EXCLUSIVE MODE;
+ALTER TABLE orbit_tenant_internal.identities ADD CONSTRAINT identities_email_people_key UNIQUE(email,people_id);
+ALTER TABLE orbit_tenant_internal.memberships ADD COLUMN people_id uuid;
+UPDATE orbit_tenant_internal.memberships m SET people_id=i.people_id FROM orbit_tenant_internal.identities i WHERE i.email=m.email;
+ALTER TABLE orbit_tenant_internal.memberships ALTER COLUMN people_id SET NOT NULL;
+ALTER TABLE orbit_tenant_internal.memberships ADD CONSTRAINT memberships_subsidiary_people_key UNIQUE(subsidiary_id,people_id);
+ALTER TABLE orbit_tenant_internal.memberships ADD CONSTRAINT memberships_people_identity_fk FOREIGN KEY(email,people_id) REFERENCES orbit_tenant_internal.identities(email,people_id) ON DELETE RESTRICT;
+CREATE OR REPLACE FUNCTION orbit_core_adapter.people_id(p_subsidiary uuid, p_slot text)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+DECLARE result uuid;
+BEGIN
+IF p_subsidiary IS NULL OR p_slot IS NULL OR p_slot !~ '^m[0-9]+$' THEN RAISE EXCEPTION 'Invalid scoped identity' USING ERRCODE='22023'; END IF;
+SELECT m.people_id INTO STRICT result FROM orbit_tenant_internal.memberships m WHERE m.subsidiary_id=p_subsidiary AND 'm'||m.member_slot=p_slot;
+IF result IS NULL THEN RAISE EXCEPTION 'Unmapped People identity' USING ERRCODE='22023'; END IF;
+RETURN result;
+END $function$
+;
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.direction_actor_people_v1(p_subsidiary uuid, p_actor uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$declare v uuid; begin if p_actor is null then return null; end if; select m.people_id into v from orbit_tenant_internal.identities i join orbit_tenant_internal.memberships m on m.email=i.email where i.auth_user_id=p_actor and m.subsidiary_id=p_subsidiary and m.active; if v is null then raise exception 'Decision actor requires active subsidiary People identity' using errcode='42501'; end if; return v; end;$function$
+;
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.guard_onboarding_activation()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE pid uuid;
+begin
+SELECT i.people_id INTO STRICT pid FROM orbit_tenant_internal.identities i WHERE i.email=new.email;
+IF pid IS NULL OR (new.people_id IS NOT NULL AND new.people_id<>pid) THEN RAISE EXCEPTION 'Membership People identity mismatch' USING ERRCODE='42501'; END IF;
+IF TG_OP='UPDATE' THEN IF old.people_id IS DISTINCT FROM pid THEN RAISE EXCEPTION 'Membership People identity is immutable' USING ERRCODE='42501'; END IF; END IF;
+new.people_id:=pid;
+if new.active and (exists(select 1 from orbit_tenant_internal.onboarding_requests r where r.email=new.email and r.status in ('pending','rejected')) or exists(select 1 from orbit_tenant_internal.onboarding_invites i where i.email=new.email and i.consumed_at is not null and not exists(select 1 from orbit_tenant_internal.onboarding_requests r where r.email=i.email and r.subsidiary_id=i.subsidiary_id and r.status='approved'))) then raise exception 'Registration requires administrator approval' using errcode='42501'; end if;
+return new;
+end $function$
+;
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.capture_membership_security_event()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE b jsonb; a jsonb; k text; sid uuid;
+BEGIN
+IF TG_OP <> 'INSERT' THEN b:=jsonb_build_object('role',OLD.persona,'active',OLD.active,'people_id',OLD.people_id,'slot',OLD.member_slot,'executive_role',OLD.executive_role); k:=OLD.email; sid:=OLD.subsidiary_id; END IF;
+IF TG_OP <> 'DELETE' THEN a:=jsonb_build_object('role',NEW.persona,'active',NEW.active,'people_id',NEW.people_id,'slot',NEW.member_slot,'executive_role',NEW.executive_role); k:=NEW.email; sid:=NEW.subsidiary_id; END IF;
+IF TG_OP <> 'UPDATE' OR a IS DISTINCT FROM b THEN
+PERFORM orbit_tenant_internal.record_security_event(auth.uid(),'account.membership.'||lower(TG_OP),sid::text||':'||k,b,a);
+END IF;
+RETURN NULL;
+END $function$
+;
+CREATE OR REPLACE FUNCTION orbit_core_adapter.member_slot(p_subsidiary uuid, p_id text)
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+DECLARE result text;
+BEGIN
+IF p_subsidiary IS NULL OR p_id IS NULL THEN RAISE EXCEPTION 'Invalid scoped identity' USING ERRCODE='22023'; END IF;
+SELECT 'm'||m.member_slot INTO STRICT result FROM orbit_tenant_internal.memberships m WHERE m.subsidiary_id=p_subsidiary AND m.people_id=p_id::uuid;
+IF result IS NULL THEN RAISE EXCEPTION 'Unmapped member slot' USING ERRCODE='22023'; END IF;
+RETURN result;
+END $function$
+;
+DROP TRIGGER orbit_guard_onboarding_activation ON orbit_tenant_internal.memberships;
+CREATE TRIGGER orbit_guard_onboarding_activation BEFORE INSERT OR UPDATE OF active,email,people_id ON orbit_tenant_internal.memberships FOR EACH ROW EXECUTE FUNCTION orbit_tenant_internal.guard_onboarding_activation();
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.universal_people_actor(sid uuid)
+RETURNS TABLE(persona text,people_id uuid,email text)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' SET lock_timeout TO '5s' AS $f$
+BEGIN
+RETURN QUERY SELECT m.persona,m.people_id,i.email FROM orbit_tenant_internal.subsidiaries s JOIN orbit_tenant_internal.memberships m ON m.subsidiary_id=s.id JOIN orbit_tenant_internal.identities i ON i.email=m.email
+WHERE s.id=sid AND (s.status='active' OR (s.status='legacy' AND s.name='NexPipo')) AND m.active AND m.persona<>'observer' AND m.people_id IS NOT NULL AND auth.uid() IS NOT NULL AND i.auth_user_id=auth.uid() AND i.email=lower(auth.jwt()->>'email') FOR SHARE OF s,m,i;
+IF NOT FOUND THEN RAISE EXCEPTION 'ORBIT_SUBSIDIARY_WRITE_DENIED' USING ERRCODE='42501'; END IF;
+END $f$;
