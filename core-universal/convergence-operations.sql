@@ -1766,3 +1766,21 @@ ALTER TABLE orbit_tenant_internal.super_admins ALTER COLUMN people_id SET NOT NU
 ALTER TABLE orbit_tenant_internal.super_admins DROP CONSTRAINT super_admins_pkey;
 ALTER TABLE orbit_tenant_internal.super_admins ADD CONSTRAINT super_admins_pkey PRIMARY KEY(people_id);
 ALTER TABLE orbit_tenant_internal.super_admins DROP COLUMN slot;
+
+DO $cleanup$
+DECLARE sid uuid; w record; mirror_revision bigint; nextp jsonb; slots text[]:=ARRAY['m3','m4','m5','m6']; actual_revision bigint; actual_payload jsonb;
+BEGIN
+ SELECT id INTO STRICT sid FROM orbit_tenant_internal.subsidiaries WHERE name='PipoNex Ops' AND status='active';
+ SELECT payload,revision INTO STRICT w FROM orbit_tenant_internal.workspace_snapshots WHERE subsidiary_id=sid AND activated_at IS NOT NULL FOR UPDATE;
+ SELECT revision INTO STRICT mirror_revision FROM orbit_tenant_internal.record_sets WHERE subsidiary_id=sid FOR UPDATE;
+ IF mirror_revision IS DISTINCT FROM w.revision OR orbit_tenant_internal.assemble_operational_payload_raw(sid) IS DISTINCT FROM w.payload THEN RAISE EXCEPTION 'Placeholder migration baseline parity failed'; END IF;
+ IF (SELECT count(*) FROM jsonb_array_elements(w.payload->'members') x WHERE x->>'id'=ANY(slots) AND x->>'name'='Member '||substring(x->>'id' from 2) AND (x-'id'-'name'-'color')='{}'::jsonb)<>4 OR EXISTS(SELECT 1 FROM orbit_tenant_internal.memberships WHERE subsidiary_id=sid AND 'm'||member_slot=ANY(slots)) OR EXISTS(SELECT 1 FROM jsonb_each(w.payload) z(k,v) CROSS JOIN unnest(slots) slot WHERE k<>'members' AND v::text ~ ('"'||slot||'([|"]|$)')) THEN RAISE EXCEPTION 'Placeholder safety check failed'; END IF;
+ IF EXISTS(SELECT 1 FROM orbit_tenant_internal.cookie_state WHERE subsidiary_id=sid AND member_id=ANY(slots)) OR EXISTS(SELECT 1 FROM orbit_tenant_internal.cookie_ledger WHERE subsidiary_id=sid AND member_id=ANY(slots)) OR EXISTS(SELECT 1 FROM orbit_tenant_internal.activity_lease_read WHERE subsidiary_id=sid AND holder_slot IN (3,4,5,6)) THEN RAISE EXCEPTION 'Dependent records exist'; END IF;
+ nextp:=jsonb_set(w.payload,'{members}',(SELECT jsonb_agg(x ORDER BY ord) FROM jsonb_array_elements(w.payload->'members') WITH ORDINALITY z(x,ord) WHERE NOT (x->>'id'=ANY(slots))));
+ IF jsonb_array_length(nextp->'members')<>jsonb_array_length(w.payload->'members')-4 OR nextp-'members' IS DISTINCT FROM w.payload-'members' THEN RAISE EXCEPTION 'Unexpected placeholder changes'; END IF;
+ UPDATE orbit_tenant_internal.workspace_snapshots SET payload=nextp,revision=w.revision+1,updated_at=now() WHERE subsidiary_id=sid AND revision=w.revision;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Placeholder revision conflict'; END IF;
+ SELECT revision,payload INTO STRICT actual_revision,actual_payload FROM orbit_tenant_internal.workspace_snapshots WHERE subsidiary_id=sid;
+ SELECT revision INTO STRICT mirror_revision FROM orbit_tenant_internal.record_sets WHERE subsidiary_id=sid;
+ IF actual_revision<>w.revision+1 OR mirror_revision<>actual_revision OR actual_payload IS DISTINCT FROM nextp OR orbit_tenant_internal.assemble_operational_payload_raw(sid) IS DISTINCT FROM nextp THEN RAISE EXCEPTION 'Placeholder migration persistence mismatch'; END IF;
+END $cleanup$;
