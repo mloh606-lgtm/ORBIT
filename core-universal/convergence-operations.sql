@@ -1314,3 +1314,427 @@ END $function$
 ;
 ALTER TABLE public.orbit_direction_commitments DROP COLUMN lead_slot;
 ALTER TABLE public.orbit_direction_outcomes DROP COLUMN lead_slot;
+
+-- Retire physical In-tray assignment slots; maintain read-only compatibility projection for recovery and health consumers.
+LOCK TABLE orbit_tenant_internal.intray_requests IN ACCESS EXCLUSIVE MODE;
+DO $intray_check$ BEGIN IF EXISTS (SELECT 1 FROM orbit_tenant_internal.intray_requests t WHERE (t.assigned_slot IS NULL)<>(t.assigned_people_id IS NULL) OR (t.assigned_slot IS NOT NULL AND NOT EXISTS (SELECT 1 FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=t.subsidiary_id AND m.member_slot=t.assigned_slot AND i.people_id=t.assigned_people_id))) THEN RAISE EXCEPTION 'In-tray People attribution unresolved'; END IF; END $intray_check$;
+CREATE OR REPLACE VIEW public.orbit_intray AS  SELECT id,
+    title,
+    description,
+    start_date,
+    due_date,
+    category,
+    status,
+    (SELECT m.member_slot FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=intray_requests.subsidiary_id AND i.people_id=intray_requests.assigned_people_id) AS assigned_slot,
+    created_by,
+    created_at,
+    updated_at,
+    organised_at,
+    retired_at,
+    retired_by,
+    retirement_reason,
+    assigned_people_id
+   FROM orbit_tenant_internal.intray_requests
+  WHERE subsidiary_id = 'e572a86b-aba4-422f-b404-2d28f30eb324'::uuid AND attention_activity_id IS NULL AND (CURRENT_USER = 'postgres'::name OR auth.uid() IS NOT NULL AND (EXISTS ( SELECT 1
+           FROM ( SELECT memberships.email,
+                    memberships.active AS is_active
+                   FROM orbit_tenant_internal.memberships
+                  WHERE memberships.subsidiary_id = 'e572a86b-aba4-422f-b404-2d28f30eb324'::uuid) e
+          WHERE e.email = lower(auth.jwt() ->> 'email'::text) AND e.is_active)));
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.health_request_records(p_subsidiary uuid)
+ RETURNS TABLE(id uuid, title text, description text, status text, assigned_slot smallint, created_at timestamp with time zone, updated_at timestamp with time zone, due_date date, activity_id text, version bigint)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+ SELECT t.id,t.title,t.description,t.status,t.assigned_slot,t.created_at,t.updated_at,t.due_date,NULL::text,NULL::bigint
+ FROM public.orbit_intray t WHERE EXISTS(SELECT 1 FROM orbit_tenant_internal.subsidiaries s WHERE s.id=p_subsidiary AND s.status='legacy' AND s.name='NexPipo')
+ UNION ALL
+ SELECT t.id,t.title,t.description,t.status,(SELECT m.member_slot FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=t.subsidiary_id AND i.people_id=t.assigned_people_id),t.created_at,t.updated_at,t.due_date,t.activity_id,t.version
+ FROM orbit_tenant_internal.intray_requests t WHERE t.subsidiary_id=p_subsidiary AND t.attention_activity_id IS NULL AND EXISTS(SELECT 1 FROM orbit_tenant_internal.subsidiaries s WHERE s.id=p_subsidiary AND s.status='active')
+$function$
+;
+CREATE OR REPLACE FUNCTION public.orbit_reconcile_request_v1(p_subsidiary uuid, p_id uuid, p_action text, p_reason text, p_expected_revision bigint, p_expected_updated_at timestamp with time zone, p_expected_version bigint DEFAULT NULL::bigint)
+ RETURNS text
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+ SET lock_timeout TO '5s'
+AS $function$
+DECLARE actor record; s record; payload jsonb; rev bigint; t record; n bigint; activity jsonb; lead_slot integer; next_status text; legacy boolean;
+BEGIN
+ SELECT * INTO STRICT actor FROM orbit_tenant_internal.universal_activity_actor(p_subsidiary);
+ IF actor.persona<>'admin' OR NOT orbit_tenant_internal.organisation_settings_admin(p_subsidiary) THEN RAISE EXCEPTION 'Workspace administrator required' USING ERRCODE='42501'; END IF;
+ IF length(btrim(coalesce(p_reason,''))) NOT BETWEEN 5 AND 1000 OR p_action IS NULL OR p_action NOT IN ('complete_routing','reopen_request') THEN RAISE EXCEPTION 'Invalid reconciliation command' USING ERRCODE='22023'; END IF;
+ SELECT status INTO STRICT s FROM orbit_tenant_internal.subsidiaries WHERE id=p_subsidiary; legacy:=s.status='legacy';
+ IF legacy THEN
+  SELECT w.payload,w.revision INTO payload,rev FROM public.orbit_workspace w WHERE w.id='main' FOR UPDATE;
+ ELSE
+  SELECT w.payload,w.revision INTO payload,rev FROM orbit_tenant_internal.workspace_snapshots w WHERE w.subsidiary_id=p_subsidiary AND w.activated_at IS NOT NULL FOR UPDATE;
+ END IF;
+ IF NOT FOUND OR rev IS DISTINCT FROM p_expected_revision THEN RAISE EXCEPTION 'Workspace changed; refresh health check' USING ERRCODE='40001'; END IF;
+ IF legacy THEN PERFORM 1 FROM public.orbit_intray WHERE id=p_id FOR UPDATE;
+ ELSE PERFORM 1 FROM orbit_tenant_internal.intray_requests WHERE subsidiary_id=p_subsidiary AND id=p_id AND attention_activity_id IS NULL FOR UPDATE; END IF;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Request unavailable' USING ERRCODE='42501'; END IF;
+ SELECT * INTO STRICT t FROM orbit_tenant_internal.health_request_records(p_subsidiary) q WHERE q.id=p_id;
+ IF t.updated_at IS DISTINCT FROM p_expected_updated_at OR (NOT legacy AND t.version IS DISTINCT FROM p_expected_version) THEN RAISE EXCEPTION 'Request changed; refresh health check' USING ERRCODE='40001'; END IF;
+ SELECT count(*) INTO n FROM jsonb_array_elements(payload->'activities') v WHERE orbit_tenant_internal.health_activity_link(v,p_id,t.activity_id,legacy);
+ IF p_action='complete_routing' THEN
+  IF t.status<>'In-tray' OR n<>1 THEN RAISE EXCEPTION 'Request is not eligible for completion'; END IF;
+  SELECT v INTO STRICT activity FROM jsonb_array_elements(payload->'activities') v WHERE orbit_tenant_internal.health_activity_link(v,p_id,t.activity_id,legacy);
+  IF NOT legacy AND activity->>'sourceIntrayId' IS DISTINCT FROM p_id::text THEN RAISE EXCEPTION 'Linked activity has no valid request identity'; END IF;
+  IF coalesce(activity->>'ownerId','') !~ '^m[1-9][0-9]{0,4}$' OR nullif(activity->>'id','') IS NULL THEN RAISE EXCEPTION 'Linked activity has no valid lead or identity'; END IF;
+  lead_slot:=substring(activity->>'ownerId' from 2)::integer;
+  IF NOT EXISTS(SELECT 1 FROM orbit_tenant_internal.memberships m WHERE m.subsidiary_id=p_subsidiary AND m.member_slot=lead_slot AND m.active AND m.persona<>'observer') THEN RAISE EXCEPTION 'Linked activity lead is inactive'; END IF;
+  next_status:='Organised';
+ ELSE
+  IF t.status<>'Organised' OR n<>0 THEN RAISE EXCEPTION 'Request is not eligible for reopening'; END IF;
+  next_status:='In-tray';
+ END IF;
+ IF legacy THEN
+  UPDATE public.orbit_intray SET status=next_status,category=CASE WHEN next_status='Organised' THEN 'General work' ELSE 'Uncategorised' END,assigned_people_id=orbit_core_adapter.people_id(p_subsidiary,'m'||lead_slot),organised_at=CASE WHEN next_status='Organised' THEN now() ELSE NULL END,updated_at=now() WHERE id=p_id;
+ ELSE
+  UPDATE orbit_tenant_internal.intray_requests SET status=next_status,activity_id=CASE WHEN next_status='Organised' THEN activity->>'id' ELSE NULL END,category=CASE WHEN next_status='Organised' THEN 'General work' ELSE 'Uncategorised' END,assigned_people_id=orbit_core_adapter.people_id(p_subsidiary,'m'||lead_slot),organised_at=CASE WHEN next_status='Organised' THEN now() ELSE NULL END,updated_at=now(),version=version+1 WHERE subsidiary_id=p_subsidiary AND id=p_id;
+ END IF;
+ PERFORM orbit_tenant_internal.record_subsidiary_audit(actor.email,'intray_reconciliation',jsonb_build_object('subsidiary_id',p_subsidiary,'request_id',p_id,'action',p_action,'reason',btrim(p_reason),'before_status',t.status,'after_status',next_status,'prior_activity_id',t.activity_id,'activity_id',activity->>'id','workspace_revision',rev,'prior_version',t.version));
+ RETURN 'Reconciliation recorded';
+END $function$
+;
+CREATE OR REPLACE FUNCTION public.orbit_reconnect_activity(p_request uuid, p_activity text, p_revision bigint, p_updated timestamp with time zone, p_confirm text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare w public.orbit_workspace%rowtype; t public.orbit_intray%rowtype; a jsonb; n bigint; idx integer;
+begin
+if auth.uid() is null or not exists(select 1 from (select m.email,m.active as is_active,m.persona as role,m.member_slot from orbit_tenant_internal.memberships m join orbit_tenant_internal.subsidiaries s on s.id=m.subsidiary_id where s.name='NexPipo') a where email=lower(auth.jwt()->>'email') and is_active and role='admin') then raise exception 'ORBIT_ADMIN_REQUIRED' using errcode='42501'; end if;
+select * into w from public.orbit_workspace where id='main' for update;
+if not found or w.revision is distinct from p_revision then raise exception 'Workspace changed; rerun checks'; end if;
+select * into t from public.orbit_intray where id=p_request for update;
+if not found or t.updated_at is distinct from p_updated or t.status is distinct from 'Organised' then raise exception 'Request changed; rerun checks'; end if;
+if jsonb_typeof(w.payload->'activities') is distinct from 'array' then raise exception 'Invalid workspace'; end if;
+if exists(select 1 from jsonb_array_elements(w.payload->'activities') x where orbit_tenant_internal.intray_compat_link_matches(x,t.id)) or exists(select 1 from public.orbit_direction_commitments where request_id=t.id or activity_id=p_activity) or exists(select 1 from public.orbit_direction_outcomes where request_id=t.id or activity_id=p_activity) or exists(select 1 from public.orbit_harvest_credits where request_id=t.id) or exists(select 1 from public.orbit_workpack_links where activity_id='tray_'||t.id::text) or exists(select 1 from public.orbit_direction_commitments where activity_id='tray_'||t.id::text) or exists(select 1 from public.orbit_direction_outcomes where activity_id='tray_'||t.id::text) then raise exception 'Conflicting links or dependent records'; end if;
+if p_activity is null or p_activity='' or (select count(*) from jsonb_array_elements(w.payload->'activities') x where x->>'id'=p_activity)<>1 then raise exception 'Activity missing or duplicate'; end if;
+select x, (ord-1)::integer into a,idx from jsonb_array_elements(w.payload->'activities') with ordinality as j(x,ord) where x->>'id'=p_activity;
+if coalesce(a->>'sourceIntrayId','')<>'' or left(p_activity,5)='tray_' or t.assigned_slot is null or a->>'ownerId' is distinct from 'm'||t.assigned_slot::text then raise exception 'Activity already linked or owner mismatch'; end if;
+if lower(coalesce(a->>'status','')) in ('cancelled','canceled','archived') or lower(coalesce(a->>'stage','')) in ('cancelled','canceled','archived') then raise exception 'Activity cancelled or archived'; end if;
+if p_confirm is null then return jsonb_build_object('eligible',true,'request_title',t.title,'activity_title',a->>'title'); end if;
+if p_confirm is distinct from 'RECONNECT ACTIVITY' then raise exception 'Confirmation required'; end if;
+n=public.orbit_write_workspace(w.revision,jsonb_set(w.payload,array['activities',idx::text,'sourceIntrayId'],to_jsonb(t.id::text),true));
+insert into orbit_private.recovery_receipts(request_id,actor_id,action,evidence) values(t.id,auth.uid(),'reconnect',jsonb_build_object('prior_status',t.status,'prior_people_id',t.assigned_people_id,'prior_slot',t.assigned_slot,'prior_revision',w.revision,'activity_id',p_activity));
+PERFORM 1 WHERE orbit_tenant_internal.record_security_event(auth.uid(),'recovery.reconnect',t.id::text,jsonb_build_object('activity_id',p_activity,'revision',n));
+return jsonb_build_object('reconnected',true,'revision',n);
+end; $function$
+;
+CREATE OR REPLACE FUNCTION public.orbit_reconnect_replace(p_request uuid, p_revision bigint, p_updated timestamp with time zone, p_reason text, p_confirm text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare w public.orbit_workspace%rowtype; t public.orbit_intray%rowtype; a jsonb; n bigint; actor_slot integer;
+begin
+if auth.uid() is null or not exists(select 1 from (select m.email,m.active as is_active,m.persona as role,m.member_slot from orbit_tenant_internal.memberships m join orbit_tenant_internal.subsidiaries s on s.id=m.subsidiary_id where s.name='NexPipo') a where email=lower(auth.jwt()->>'email') and is_active and role='admin') then raise exception 'ORBIT_ADMIN_REQUIRED' using errcode='42501'; end if;
+if p_reason is null or char_length(btrim(p_reason)) not between 20 and 2000 then raise exception 'Provide a recovery reason of 20–2000 characters'; end if;
+select * into w from public.orbit_workspace where id='main' for update;
+if not found or w.revision is distinct from p_revision then raise exception 'Workspace changed; rerun checks'; end if;
+select * into t from public.orbit_intray where id=p_request for update;
+if not found or t.updated_at is distinct from p_updated or t.status is distinct from 'Organised' or t.assigned_slot is null then raise exception 'Request changed or has no assigned lead'; end if;
+if jsonb_typeof(w.payload->'activities') is distinct from 'array' then raise exception 'Invalid workspace'; end if;
+if exists(select 1 from jsonb_array_elements(w.payload->'activities') x where orbit_tenant_internal.intray_compat_link_matches(x,t.id) or lower(btrim(x->>'title'))=lower(btrim(t.title))) or exists(select 1 from public.orbit_direction_commitments where request_id=t.id or activity_id='tray_'||t.id::text) or exists(select 1 from public.orbit_direction_outcomes where request_id=t.id or activity_id='tray_'||t.id::text) or exists(select 1 from public.orbit_harvest_credits where request_id=t.id) or exists(select 1 from public.orbit_workpack_links where activity_id='tray_'||t.id::text) then raise exception 'Existing activity or dependent record requires manual review'; end if;
+select member_slot into actor_slot from (select m.email,m.active as is_active,m.persona as role,m.member_slot from orbit_tenant_internal.memberships m join orbit_tenant_internal.subsidiaries s on s.id=m.subsidiary_id where s.name='NexPipo') a where email=lower(auth.jwt()->>'email') and is_active and role='admin';
+if actor_slot is null or not exists(select 1 from (select m.email,m.active as is_active,m.persona as role,m.member_slot from orbit_tenant_internal.memberships m join orbit_tenant_internal.subsidiaries s on s.id=m.subsidiary_id where s.name='NexPipo') a where member_slot=t.assigned_slot and is_active and role<>'observer') then raise exception 'Active recovery creator and assigned lead required'; end if;
+a=jsonb_build_object('id','tray_'||t.id::text,'sourceIntrayId',t.id::text,'recoveryReplacement',true,'title',t.title,'notes',coalesce(t.description,''),'ownerId','m'||t.assigned_slot::text,'createdBy','m'||actor_slot::text,'createdAt',to_char(now() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'date',coalesce(t.due_date::text,''),'startDate',coalesce(t.start_date::text,''),'type','To-do','status','Planned','stage','To do','priority','Normal','progress',0,'storyPoints',0,'blocked',false,'customerId','','dependsOn','','location','','sprintId','','time','','coLeadId','');
+if p_confirm is null then return jsonb_build_object('eligible',true,'activity',a); end if;
+if p_confirm is distinct from 'CREATE REPLACEMENT' then raise exception 'Confirmation required'; end if;
+insert into orbit_private.recovery_receipts(request_id,actor_id,action,evidence) values(t.id,auth.uid(),'replacement',jsonb_build_object('prior_status',t.status,'prior_people_id',t.assigned_people_id,'prior_slot',t.assigned_slot,'prior_revision',w.revision,'reason',p_reason,'activity_id',a->>'id','creator_slot',actor_slot));
+n=public.orbit_write_workspace(w.revision,jsonb_set(w.payload,'{activities}',(w.payload->'activities')||jsonb_build_array(a)));
+
+PERFORM 1 WHERE orbit_tenant_internal.record_security_event(auth.uid(),'recovery.reconnect',t.id::text,jsonb_build_object('action','replacement','activity_id',a->>'id','reason',p_reason,'revision',n));
+return jsonb_build_object('created',true,'revision',n);
+end; $function$
+;
+CREATE OR REPLACE FUNCTION public.orbit_reconnect_return(p_request uuid, p_revision bigint, p_updated timestamp with time zone, p_confirm text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare w public.orbit_workspace%rowtype; t public.orbit_intray%rowtype;
+begin
+if auth.uid() is null or not exists(select 1 from (select m.email,m.active as is_active,m.persona as role,m.member_slot from orbit_tenant_internal.memberships m join orbit_tenant_internal.subsidiaries s on s.id=m.subsidiary_id where s.name='NexPipo') a where email=lower(auth.jwt()->>'email') and is_active and role='admin') then raise exception 'ORBIT_ADMIN_REQUIRED' using errcode='42501'; end if;
+select * into w from public.orbit_workspace where id='main' for update;
+if not found or w.revision is distinct from p_revision then raise exception 'Workspace changed; rerun checks'; end if;
+select * into t from public.orbit_intray where id=p_request for update;
+if not found or t.updated_at is distinct from p_updated or t.status is distinct from 'Organised' then raise exception 'Request changed; rerun checks'; end if;
+if jsonb_typeof(w.payload->'activities') is distinct from 'array' then raise exception 'Invalid workspace'; end if;
+if exists(select 1 from jsonb_array_elements(w.payload->'activities') a where orbit_tenant_internal.intray_compat_link_matches(a,t.id)) or exists(select 1 from public.orbit_direction_commitments where request_id=t.id) or exists(select 1 from public.orbit_direction_outcomes where request_id=t.id) or exists(select 1 from public.orbit_harvest_credits where request_id=t.id) or exists(select 1 from public.orbit_workpack_links where activity_id='tray_'||t.id::text) or exists(select 1 from public.orbit_direction_commitments where activity_id='tray_'||t.id::text) or exists(select 1 from public.orbit_direction_outcomes where activity_id='tray_'||t.id::text) then raise exception 'Linked records exist; manual review required'; end if;
+if p_confirm is null then return jsonb_build_object('eligible',true,'title',t.title,'request_id',t.id,'status','In-tray'); end if;
+if p_confirm is distinct from 'RETURN TO IN-TRAY' then raise exception 'Confirmation required'; end if;
+update public.orbit_intray set status='In-tray',category='Uncategorised',assigned_people_id=null,organised_at=null,updated_at=now() where id=t.id;
+insert into orbit_private.recovery_receipts(request_id,actor_id,action,evidence) values(t.id,auth.uid(),'return',jsonb_build_object('prior_status',t.status,'prior_people_id',t.assigned_people_id,'prior_slot',t.assigned_slot,'prior_revision',w.revision));
+PERFORM 1 WHERE orbit_tenant_internal.record_security_event(auth.uid(),'recovery.reconnect',t.id::text,jsonb_build_object('status',t.status,'assigned_slot',t.assigned_slot),jsonb_build_object('status','In-tray'));
+return jsonb_build_object('returned',true,'request_id',t.id);
+end; $function$
+;
+CREATE OR REPLACE FUNCTION public.foreward_subsidiary_dashboard_v1(p_subsidiary uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$ DECLARE result jsonb; requests jsonb; BEGIN result:=public.foreward_subsidiary_snapshot_v1(p_subsidiary); SELECT coalesce(jsonb_agg(jsonb_build_object('id',t.id,'title',t.title,'description',t.description,'status',t.status,'category',t.category,'start_date',t.start_date,'due_date',t.due_date,'created_at',t.created_at,'assigned_people_id',t.assigned_people_id,'assigned_slot',(SELECT m.member_slot FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=t.subsidiary_id AND i.people_id=t.assigned_people_id),'activity_id',t.activity_id) ORDER BY t.created_at DESC,t.id),'[]'::jsonb) INTO requests FROM orbit_tenant_internal.intray_requests t WHERE t.subsidiary_id=p_subsidiary AND t.attention_activity_id IS NULL; RETURN result || jsonb_build_object('tray',requests); END $function$
+;
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.intray_legacy_metadata()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+DECLARE linked text; link_count integer;
+BEGIN
+ IF NEW.subsidiary_id IS NULL THEN
+   NEW.subsidiary_id:='e572a86b-aba4-422f-b404-2d28f30eb324';
+ END IF;
+ IF NEW.subsidiary_id <> 'e572a86b-aba4-422f-b404-2d28f30eb324' THEN RETURN NEW; END IF;
+ IF current_user <> 'postgres' THEN
+  IF TG_OP <> 'INSERT' OR auth.uid() IS NULL OR NEW.created_by IS DISTINCT FROM auth.uid()
+   OR NOT orbit_tenant_internal.has_assigned_authority(NEW.subsidiary_id,'intray_submission') THEN
+    RAISE EXCEPTION 'Assigned authority required' USING ERRCODE='42501';
+  END IF;
+  IF NEW.status <> 'In-tray' OR NEW.attention_activity_id IS NOT NULL THEN RAISE EXCEPTION 'Invalid request'; END IF;
+ END IF;
+ IF NEW.attention_activity_id IS NOT NULL THEN RETURN NEW; END IF;
+ IF TG_OP='UPDATE' THEN
+  NEW.version:=greatest(OLD.version+1,NEW.version);
+  NEW.updated_at:=now();
+  IF OLD.status='Retired' THEN RAISE EXCEPTION 'Retired history is protected'; END IF;
+ END IF;
+ IF NEW.status='Organised' THEN
+  SELECT count(*),min(a->>'id') INTO link_count,linked FROM public.orbit_workspace w CROSS JOIN LATERAL jsonb_array_elements(w.payload->'activities') a WHERE w.id='main' AND (orbit_tenant_internal.intray_compat_link_matches(a,NEW.id));
+  IF link_count<>1 OR linked IS NULL THEN RAISE EXCEPTION 'Organised request must have exactly one linked activity'; END IF;
+  NEW.activity_id:=linked;
+  NEW.category:='General work';
+  NEW.organised_at:=coalesce(NEW.organised_at,now());
+  IF NEW.assigned_people_id IS NULL THEN
+    SELECT orbit_core_adapter.people_id(NEW.subsidiary_id,a->>'ownerId') INTO NEW.assigned_people_id FROM public.orbit_workspace w CROSS JOIN LATERAL jsonb_array_elements(w.payload->'activities') a WHERE w.id='main' AND a->>'id'=linked AND a->>'ownerId' ~ '^m[1-9][0-9]{0,3}$';
+  END IF;
+ ELSIF NEW.status='In-tray' THEN
+  NEW.activity_id:=NULL;NEW.category:='Uncategorised';NEW.assigned_people_id:=NULL;NEW.organised_at:=NULL;
+ ELSIF NEW.status='Retired' THEN
+  NEW.activity_id:=NULL; NEW.retired_at:=coalesce(NEW.retired_at,now());
+ END IF;
+ RETURN NEW;
+END $function$
+;
+CREATE OR REPLACE FUNCTION public.orbit_retire_request(p_request uuid, p_revision bigint, p_updated timestamp with time zone, p_reason text, p_confirm text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare w public.orbit_workspace%rowtype; t public.orbit_intray%rowtype;
+begin
+if auth.uid() is null or not exists(select 1 from (select m.email,m.active as is_active,m.persona as role,m.member_slot from orbit_tenant_internal.memberships m join orbit_tenant_internal.subsidiaries s on s.id=m.subsidiary_id where s.name='NexPipo') a where email=lower(auth.jwt()->>'email') and is_active and role='admin') then raise exception 'ORBIT_ADMIN_REQUIRED' using errcode='42501'; end if;
+if NOT orbit_tenant_internal.intray_retirement_reason_valid(p_reason) then raise exception 'Provide a retirement reason of 20–2000 characters'; end if;
+select * into w from public.orbit_workspace where id='main' for update;
+if not found or w.revision is distinct from p_revision then raise exception 'Workspace changed; rerun checks'; end if;
+select * into t from public.orbit_intray where id=p_request for update;
+if not found or t.updated_at is distinct from p_updated or t.status not in ('Organised','In-tray') then raise exception 'Request changed; rerun checks'; end if;
+if jsonb_typeof(w.payload->'activities') is distinct from 'array' then raise exception 'Invalid workspace'; end if;
+if exists(select 1 from jsonb_array_elements(w.payload->'activities') x where orbit_tenant_internal.intray_compat_link_matches(x,t.id)) or exists(select 1 from public.orbit_direction_commitments where request_id=t.id) or exists(select 1 from public.orbit_direction_outcomes where request_id=t.id) or exists(select 1 from public.orbit_harvest_credits where request_id=t.id) or exists(select 1 from public.orbit_workpack_links where activity_id='tray_'||t.id::text) or exists(select 1 from public.orbit_direction_commitments where activity_id='tray_'||t.id::text) or exists(select 1 from public.orbit_direction_outcomes where activity_id='tray_'||t.id::text) then raise exception 'Linked records exist; manual review required'; end if;
+if p_confirm is null then return jsonb_build_object('eligible',true,'title',t.title); end if;
+if p_confirm is distinct from 'RETIRE REQUEST' then raise exception 'Confirmation required'; end if;
+update public.orbit_intray set status='Retired',retired_at=now(),retired_by=auth.uid(),retirement_reason=btrim(p_reason),updated_at=now() where id=t.id;
+insert into orbit_private.recovery_receipts(request_id,actor_id,action,evidence) values(t.id,auth.uid(),'retire',jsonb_build_object('prior_status',t.status,'prior_people_id',t.assigned_people_id,'prior_slot',t.assigned_slot,'prior_revision',w.revision,'reason',p_reason));
+PERFORM 1 WHERE orbit_tenant_internal.record_security_event(auth.uid(),'recovery.reconnect',t.id::text,jsonb_build_object('status',t.status),jsonb_build_object('status','Retired','reason',p_reason));
+return jsonb_build_object('retired',true);
+end; $function$
+;
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.scoped_intray(p_subsidiary uuid, p_action text, p_id uuid DEFAULT NULL::uuid, p_version bigint DEFAULT NULL::bigint, p_revision bigint DEFAULT NULL::bigint, p_fields jsonb DEFAULT '{}'::jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+ SET lock_timeout TO '5s'
+AS $function$
+DECLARE a record;actor record;w record;t orbit_tenant_internal.intray_requests%rowtype; mid text; lead text; co text; customer text;project text;start_on date;due_on date;title text;description text;notes text;act jsonb;newp jsonb;nextrev bigint;rows jsonb;
+BEGIN
+ SELECT * INTO a FROM orbit_tenant_internal.authorized_workspaces() x WHERE x.subsidiary_id=p_subsidiary AND x.status IN ('active','legacy');
+ IF auth.uid() IS NULL OR NOT FOUND THEN RAISE EXCEPTION 'ORBIT_SUBSIDIARY_ACCESS_DENIED' USING ERRCODE='42501';END IF;
+ PERFORM orbit_tenant_internal.shared_ui_context(p_subsidiary);
+ IF p_action='list' THEN
+  SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.created_at DESC,r.id),'[]') INTO rows FROM (SELECT q.id,q.title,q.description,q.start_date,q.due_date,q.status,q.activity_id,q.created_at,q.updated_at,q.version,q.retirement_reason FROM orbit_tenant_internal.intray_requests q WHERE q.subsidiary_id=p_subsidiary AND q.attention_activity_id IS NULL ORDER BY q.created_at DESC,q.id LIMIT 1001) r;
+  IF jsonb_array_length(rows)>1000 THEN RAISE EXCEPTION 'In-tray exceeds display limit; contact administrator';END IF;
+  RETURN jsonb_build_object('subsidiary_id',p_subsidiary,'records',rows,'can_drop',orbit_tenant_internal.has_assigned_authority(p_subsidiary,'intray_submission'),'can_route',a.persona='admin');
+ END IF;
+ IF p_action IS NULL OR p_action NOT IN ('drop','route','retire') OR p_id IS NULL OR jsonb_typeof(p_fields) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Invalid In-tray command' USING ERRCODE='22023';END IF;
+ IF a.status='legacy' THEN
+ SELECT x.role AS persona,x.member_slot,x.email INTO STRICT actor FROM (select m.email,m.active as is_active,m.persona as role,m.member_slot from orbit_tenant_internal.memberships m where m.subsidiary_id=p_subsidiary) x JOIN auth.users u ON u.id=auth.uid() AND lower(u.email)=x.email WHERE x.email=lower(auth.jwt()->>'email') AND x.is_active AND x.member_slot IS NOT NULL FOR SHARE OF x;
+ ELSE
+ SELECT * INTO STRICT actor FROM orbit_tenant_internal.activity_actor(p_subsidiary);
+ END IF;
+ IF actor.persona<>'admin' THEN RAISE EXCEPTION 'Administrator required' USING ERRCODE='42501';END IF;
+ mid:='m'||actor.member_slot;
+ -- Lock the same snapshot before request rows for every mutation, including executive drops.
+ IF a.status='legacy' THEN
+ SELECT payload,revision INTO w FROM public.orbit_workspace WHERE id='main' FOR UPDATE;
+ ELSE
+ SELECT payload,revision INTO w FROM orbit_tenant_internal.workspace_snapshots WHERE subsidiary_id=p_subsidiary AND activated_at IS NOT NULL FOR UPDATE;
+ END IF;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Workspace unavailable' USING ERRCODE='42501';END IF;
+ IF p_action='drop' THEN
+  IF NOT orbit_tenant_internal.has_assigned_authority(p_subsidiary,'intray_submission') THEN RAISE EXCEPTION 'Assigned In-tray submission authority required' USING ERRCODE='42501';END IF;
+  title:=btrim(p_fields->>'title');description:=coalesce(p_fields->>'description','');start_on:=nullif(p_fields->>'start_date','')::date;due_on:=nullif(p_fields->>'due_date','')::date;
+  IF title IS NULL OR length(title) NOT BETWEEN 1 AND 200 OR length(description)>10000 OR (start_on IS NOT NULL AND due_on IS NOT NULL AND start_on>due_on) THEN RAISE EXCEPTION 'Invalid request' USING ERRCODE='22023';END IF;
+  INSERT INTO orbit_tenant_internal.intray_requests(subsidiary_id,id,title,description,start_date,due_date,created_by) VALUES(p_subsidiary,p_id,title,description,start_on,due_on,auth.uid()) ON CONFLICT(subsidiary_id,id) DO NOTHING;
+  SELECT * INTO STRICT t FROM orbit_tenant_internal.intray_requests WHERE subsidiary_id=p_subsidiary AND id=p_id;
+  IF t.attention_activity_id IS NOT NULL OR t.created_by IS DISTINCT FROM auth.uid() OR t.title IS DISTINCT FROM title OR t.description IS DISTINCT FROM description OR t.start_date IS DISTINCT FROM start_on OR t.due_date IS DISTINCT FROM due_on THEN RAISE EXCEPTION 'Request identifier already used' USING ERRCODE='22023';END IF;
+ ELSE
+  SELECT * INTO t FROM orbit_tenant_internal.intray_requests WHERE subsidiary_id=p_subsidiary AND id=p_id AND attention_activity_id IS NULL FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Request unavailable' USING ERRCODE='42501';END IF;
+  IF p_version IS DISTINCT FROM t.version OR p_revision IS DISTINCT FROM w.revision THEN RAISE EXCEPTION 'Request or workspace changed; reload' USING ERRCODE='40001';END IF;
+  IF t.status<>'In-tray' THEN RAISE EXCEPTION 'Request already organised or retired' USING ERRCODE='22023';END IF;
+  IF p_action='retire' THEN
+   notes:=btrim(p_fields->>'reason');
+   IF NOT orbit_tenant_internal.intray_retirement_reason_valid(notes) THEN RAISE EXCEPTION 'Retirement reason required (20–2000 characters)' USING ERRCODE='22023';END IF;
+   IF a.status='legacy' THEN
+    PERFORM public.orbit_retire_request(p_id,w.revision,t.updated_at,notes,'RETIRE REQUEST');
+    SELECT * INTO STRICT t FROM orbit_tenant_internal.intray_requests WHERE subsidiary_id=p_subsidiary AND id=p_id;
+   ELSE
+   UPDATE orbit_tenant_internal.intray_requests SET status='Retired',retirement_reason=notes,retired_by=auth.uid(),version=version+1,updated_at=now() WHERE subsidiary_id=p_subsidiary AND id=p_id RETURNING * INTO t;
+   END IF;
+  ELSE
+   lead:=p_fields->>'lead';co:=coalesce(p_fields->>'co_lead','');customer:=coalesce(p_fields->>'customer','');project:=coalesce(p_fields->>'project','');start_on:=nullif(p_fields->>'start_date','')::date;due_on:=nullif(p_fields->>'due_date','')::date;notes:=coalesce(p_fields->>'notes','');
+   IF lead IS NULL OR lead=co OR NOT orbit_tenant_internal.intray_route_dates_valid(start_on,due_on) OR length(notes)>10000 THEN RAISE EXCEPTION 'Invalid assignment' USING ERRCODE='22023';END IF;
+   IF a.status='legacy' THEN
+    IF NOT EXISTS(SELECT 1 FROM (select m.email,m.active as is_active,m.persona as role,m.member_slot from orbit_tenant_internal.memberships m where m.subsidiary_id=p_subsidiary) m JOIN auth.users u ON lower(u.email)=m.email WHERE m.is_active AND m.role<>'observer' AND 'm'||m.member_slot=lead FOR SHARE OF m) OR (co<>'' AND NOT EXISTS(SELECT 1 FROM (select m.email,m.active as is_active,m.persona as role,m.member_slot from orbit_tenant_internal.memberships m where m.subsidiary_id=p_subsidiary) m JOIN auth.users u ON lower(u.email)=m.email WHERE m.is_active AND m.role<>'observer' AND 'm'||m.member_slot=co FOR SHARE OF m)) THEN RAISE EXCEPTION 'Choose active members of this subsidiary' USING ERRCODE='42501';END IF;
+   ELSE
+   IF NOT EXISTS(SELECT 1 FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=p_subsidiary AND m.active AND m.persona<>'observer' AND i.auth_user_id IS NOT NULL AND 'm'||m.member_slot=lead FOR SHARE OF m,i) OR (co<>'' AND NOT EXISTS(SELECT 1 FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id=p_subsidiary AND m.active AND m.persona<>'observer' AND i.auth_user_id IS NOT NULL AND 'm'||m.member_slot=co FOR SHARE OF m,i)) THEN RAISE EXCEPTION 'Choose active members of this subsidiary' USING ERRCODE='42501';END IF;
+   END IF;
+   IF customer<>'' AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(w.payload->'customers') x WHERE x->>'id'=customer) THEN RAISE EXCEPTION 'Customer unavailable' USING ERRCODE='42501';END IF;
+   
+   PERFORM orbit_tenant_internal.resolve_routing_project(w.payload,project,customer);
+   IF EXISTS(SELECT 1 FROM jsonb_array_elements(w.payload->'activities') x WHERE orbit_tenant_internal.intray_compat_link_matches(x,p_id)) THEN RAISE EXCEPTION 'Request already linked; review existing activity' USING ERRCODE='40001';END IF;
+   act:=jsonb_build_object('id','tray_'||p_id::text,'sourceIntrayId',p_id::text,'source','FOREWARD','title',t.title,'createdBy',mid,'assignedBy',mid,'ownerId',lead,'coLeadId',co,'type','To-do','date',due_on::text,'startDate',start_on::text,'time','','status','Planned','stage','To do','priority','Normal','notes',concat_ws(chr(10),nullif(t.description,''),nullif(notes,'')),'customerId',customer,'projectId',project,'createdAt',now(),'storyPoints',2,'progress',0,'sprintId','','dependsOn','','blocked',false,'location','','checklist','[]'::jsonb);
+   newp:=jsonb_set(w.payload,'{activities}',(w.payload->'activities')||jsonb_build_array(act));
+   IF pg_column_size(newp)>3000000 THEN RAISE EXCEPTION 'Workspace exceeds 3 MB';END IF;
+   IF a.status='legacy' THEN
+     nextrev:=public.orbit_write_workspace(w.revision,newp);
+   ELSE
+     nextrev:=orbit_core_adapter.persist_canonical_workspace(p_subsidiary,w.revision,orbit_core_adapter.canonical_workspace_payload(p_subsidiary,newp));
+   END IF;
+   UPDATE orbit_tenant_internal.intray_requests SET status='Organised',activity_id=act->>'id',assigned_people_id=orbit_core_adapter.people_id(p_subsidiary,lead),category='General work',organised_at=now(),version=version+1,updated_at=now() WHERE subsidiary_id=p_subsidiary AND id=p_id RETURNING * INTO t;
+  END IF;
+ END IF;
+ PERFORM 1 WHERE orbit_tenant_internal.record_subsidiary_audit(actor.email,'intray_'||p_action,jsonb_build_object('subsidiary_id',p_subsidiary,'request_id',p_id,'version',t.version));
+ RETURN jsonb_build_object('subsidiary_id',p_subsidiary,'request_id',p_id,'activity_id',t.activity_id,'version',t.version,'revision',coalesce(nextrev,w.revision));
+END $function$
+;
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.reset_unused_registration(p_subsidiary uuid, p_email text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO ''
+ SET lock_timeout TO '5s'
+AS $function$
+declare m orbit_tenant_internal.memberships%rowtype; r orbit_tenant_internal.onboarding_requests%rowtype; i orbit_tenant_internal.identities%rowtype; u auth.users%rowtype; mid text; actor text:=lower(auth.jwt()->>'email');
+begin
+ if auth.uid() is null or not exists(select 1 from auth.users a join orbit_tenant_internal.super_admins sa on sa.email=lower(a.email) join (select m.email,m.active as is_active,m.persona as role from orbit_tenant_internal.memberships m join orbit_tenant_internal.subsidiaries s on s.id=m.subsidiary_id where s.name='NexPipo') e on e.email=sa.email where a.id=auth.uid() and lower(a.email)=actor and a.email_confirmed_at is not null and e.is_active and e.role='admin') then raise exception 'Group Super Admin required' using errcode='42501'; end if;
+ if not exists(select 1 from orbit_tenant_internal.subsidiaries where id=p_subsidiary and status='active') or p_email=actor or exists(select 1 from orbit_tenant_internal.super_admins where email=p_email) then raise exception 'Protected account or unsupported workspace'; end if;
+ select * into r from orbit_tenant_internal.onboarding_requests where subsidiary_id=p_subsidiary and email=p_email order by requested_at desc limit 1 for update;
+ if not found then raise exception 'No registration to reset'; end if;
+ select * into m from orbit_tenant_internal.memberships where subsidiary_id=p_subsidiary and email=p_email for update;
+ if not found or m.executive_role is not null or m.member_slot is null then raise exception 'Protected assignment or invalid membership'; end if;
+ select * into i from orbit_tenant_internal.identities where email=p_email for update;
+ if not found or (i.auth_user_id is not null and i.auth_user_id<>r.auth_user_id) then raise exception 'Identity mismatch'; end if;
+ select * into u from auth.users where id=r.auth_user_id and lower(email)=p_email for update;
+ if not found or u.last_sign_in_at is not null or exists(select 1 from auth.sessions where user_id=u.id) then raise exception 'Account has been used or has changed. Suspend or remove workspace access instead.'; end if;
+ if exists(select 1 from orbit_tenant_internal.memberships where email=p_email and subsidiary_id<>p_subsidiary) or exists(select 1 from orbit_tenant_internal.identities where auth_user_id=u.id and email<>p_email) then raise exception 'Shared account. Remove workspace access only.'; end if;
+ if exists(select 1 from orbit_tenant_internal.onboarding_requests where email=p_email and (id<>r.id or auth_user_id<>u.id)) then raise exception 'Multiple registration records require review'; end if;
+ if exists(select 1 from orbit_tenant_internal.audit a where lower(a.actor)=p_email) then raise exception 'Account has an operational audit history'; end if;
+ mid:='m'||m.member_slot;
+ perform 1 from orbit_tenant_internal.workspace_snapshots where subsidiary_id=p_subsidiary for update;
+ if exists(select 1 from orbit_tenant_internal.workspace_snapshots where subsidiary_id=p_subsidiary and ((payload-'members')::text like '%'||to_jsonb(mid)::text||'%' or (payload-'members')::text like '%'||u.id::text||'%'))
+ or exists(select 1 from orbit_tenant_internal.recovery_history_read where subsidiary_id=p_subsidiary and ((payload-'members')::text like '%'||to_jsonb(mid)::text||'%' or (payload-'members')::text like '%'||u.id::text||'%'))
+ or exists(select 1 from orbit_tenant_internal.operational_records where subsidiary_id=p_subsidiary and collection<>'members' and (body::text like '%'||to_jsonb(mid)::text||'%' or body::text like '%'||u.id::text||'%'))
+ or exists(select 1 from orbit_tenant_internal.cookie_ledger cl where (cl.subsidiary_id=p_subsidiary and cl.member_id=mid) or cl.actor=u.id)
+ or exists(select 1 from orbit_tenant_internal.cookie_state where subsidiary_id=p_subsidiary and member_id=mid)
+ or exists(select 1 from orbit_tenant_internal.intray_requests where (subsidiary_id=p_subsidiary and assigned_people_id=i.people_id) or created_by=u.id or retired_by=u.id or attention_recipient=u.id)
+ or exists(select 1 from orbit_tenant_internal.document_uploads where uploader=u.id or (subsidiary_id=p_subsidiary and uploader_people_id=i.people_id))
+ or exists(select 1 from orbit_tenant_internal.unified_capacity_baselines where subsidiary_id is not null and updated_by=u.id)
+ or exists(select 1 from orbit_tenant_internal.activity_lease_read where holder_uid=u.id)
+ or exists(select 1 from storage.objects where owner_id=u.id::text)
+ then raise exception 'Member has work, storage or historical references. Remove workspace access only.'; end if;
+ -- Preserve the roster slot and persona, so a fresh invitation can be issued.
+ update orbit_tenant_internal.memberships set active=false where subsidiary_id=p_subsidiary and email=p_email;
+ update orbit_tenant_internal.identities set auth_user_id=null,official_full_name=null where email=p_email;
+ delete from orbit_tenant_internal.onboarding_invites where subsidiary_id=p_subsidiary and email=p_email;
+ delete from orbit_tenant_internal.onboarding_requests where id=r.id;
+ delete from auth.users where id=u.id and last_sign_in_at is null;
+ if not found then raise exception 'Account changed during reset'; end if;
+ PERFORM 1 WHERE orbit_tenant_internal.record_subsidiary_audit(actor,'onboarding_reset',jsonb_build_object('subsidiary_id',p_subsidiary,'email',p_email,'request_id',r.id,'previous_status',r.status,'old_auth_user_id',u.id));
+ return jsonb_build_object('saved',true,'registration_reset',true);
+end
+$function$
+;
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.foreward_people_dashboard(p_subsidiary uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE result jsonb; tray jsonb;
+BEGIN
+IF auth.uid() IS NULL THEN RAISE EXCEPTION 'ORBIT_EXECUTIVE_ACCESS_DENIED' USING ERRCODE='42501'; END IF;
+result:=public.foreward_subsidiary_dashboard_v1(p_subsidiary);
+SELECT coalesce(jsonb_agg((t-'assigned_slot') ORDER BY ord),'[]'::jsonb) INTO tray FROM jsonb_array_elements(result->'tray') WITH ORDINALITY z(t,ord);
+RETURN result||jsonb_build_object('payload',orbit_core_adapter.canonical_workspace_payload(p_subsidiary,result->'payload'),'tray',tray);
+END $function$
+;
+CREATE OR REPLACE FUNCTION public.orbit_legacy_people_records_v2(p_subsidiary uuid, p_register text, p_offset integer DEFAULT 0, p_limit integer DEFAULT 500)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+DECLARE result jsonb;
+BEGIN
+PERFORM orbit_tenant_internal.legacy_scoped_people_id(p_subsidiary,NULL);
+IF p_offset IS NULL OR p_offset<0 OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 500 THEN RAISE EXCEPTION 'Invalid page' USING ERRCODE='22023'; END IF;
+CASE p_register
+WHEN 'tray' THEN
+ SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.id),'[]') INTO result
+ FROM (SELECT id,title,status,assigned_people_id,updated_at,retired_at,retirement_reason FROM public.orbit_intray ORDER BY id OFFSET p_offset LIMIT p_limit) t;
+WHEN 'commitments' THEN
+ SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.request_id),'[]') INTO result
+ FROM (SELECT * FROM public.orbit_direction_commitments WHERE legacy_subsidiary_id=p_subsidiary ORDER BY request_id OFFSET p_offset LIMIT p_limit) t;
+WHEN 'outcomes' THEN
+ SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.request_id),'[]') INTO result
+ FROM (SELECT * FROM public.orbit_direction_outcomes WHERE legacy_subsidiary_id=p_subsidiary ORDER BY request_id OFFSET p_offset LIMIT p_limit) t;
+WHEN 'credits' THEN
+ SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.request_id),'[]') INTO result
+ FROM (SELECT h.request_id,h.outcome_version,h.beneficiary_people_id,h.period_start,h.period_end FROM public.orbit_harvest_credits h JOIN public.orbit_direction_outcomes o ON o.request_id=h.request_id AND o.legacy_subsidiary_id=p_subsidiary ORDER BY h.request_id OFFSET p_offset LIMIT p_limit) t;
+ELSE RAISE EXCEPTION 'Unknown register' USING ERRCODE='22023';
+END CASE;
+RETURN result;
+END $function$
+;
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.bind_operational_people_identity()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE pid uuid; sid uuid; sl smallint;
+BEGIN
+IF TG_TABLE_NAME='document_uploads' THEN
+ IF TG_OP='UPDATE' THEN IF NEW.subsidiary_id=OLD.subsidiary_id AND NEW.uploader=OLD.uploader  AND OLD.uploader_people_id IS NOT NULL THEN IF NEW.uploader_people_id IS DISTINCT FROM OLD.uploader_people_id THEN RAISE EXCEPTION 'Uploader identity mismatch' USING ERRCODE='42501'; END IF; RETURN NEW; END IF; END IF;
+ SELECT i.people_id INTO pid FROM orbit_tenant_internal.identities i JOIN orbit_tenant_internal.memberships m USING(email) WHERE i.auth_user_id=NEW.uploader AND m.subsidiary_id=NEW.subsidiary_id;
+ IF pid IS NULL OR (NEW.uploader_people_id IS NOT NULL AND NEW.uploader_people_id<>pid) THEN RAISE EXCEPTION 'Uploader identity mismatch' USING ERRCODE='42501'; END IF;
+ NEW.uploader_people_id:=pid;
+ELSE
+ IF NEW.assigned_people_id IS NULL THEN RETURN NEW; END IF;
+ IF TG_OP='UPDATE' THEN IF NEW.subsidiary_id=OLD.subsidiary_id AND NEW.assigned_people_id IS NOT DISTINCT FROM OLD.assigned_people_id THEN RETURN NEW; END IF; END IF;
+ IF NOT EXISTS (SELECT 1 FROM orbit_tenant_internal.identities i JOIN orbit_tenant_internal.memberships m USING(email) WHERE m.subsidiary_id=NEW.subsidiary_id AND i.people_id=NEW.assigned_people_id AND m.active AND m.persona<>'observer') THEN RAISE EXCEPTION 'Assignment identity missing or inactive' USING ERRCODE='42501'; END IF;
+END IF; RETURN NEW; END $function$
+;
+ALTER TABLE orbit_tenant_internal.intray_requests DROP COLUMN assigned_slot;
