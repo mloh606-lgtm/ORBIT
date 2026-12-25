@@ -681,3 +681,37 @@ CREATE OR REPLACE FUNCTION public.orbit_scoped_people_intray_v5(p_subsidiary uui
 RETURNS jsonb LANGUAGE sql SET search_path='' AS $f$ SELECT orbit_tenant_internal.scoped_people_intray(p_subsidiary,p_action,p_id,p_version,p_revision,p_fields) $f$;
 REVOKE ALL ON FUNCTION public.orbit_scoped_people_intray_v5(uuid,text,uuid,bigint,bigint,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.orbit_scoped_people_intray_v5(uuid,text,uuid,bigint,bigint,jsonb) TO authenticated;
+
+
+-- FOREWARD keeps its executive authorization and lifecycle writer authority; read projections use permanent People IDs.
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.foreward_people_dashboard(p_subsidiary uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $f$
+DECLARE result jsonb; tray jsonb;
+BEGIN
+IF auth.uid() IS NULL THEN RAISE EXCEPTION 'ORBIT_EXECUTIVE_ACCESS_DENIED' USING ERRCODE='42501'; END IF;
+result:=public.foreward_subsidiary_dashboard_v1(p_subsidiary);
+SELECT coalesce(jsonb_agg((t-'assigned_slot')||jsonb_build_object('assigned_people_id',CASE WHEN t->>'assigned_slot' IS NULL THEN NULL ELSE orbit_core_adapter.people_id(p_subsidiary,'m'||(t->>'assigned_slot')) END) ORDER BY ord),'[]'::jsonb) INTO tray FROM jsonb_array_elements(result->'tray') WITH ORDINALITY z(t,ord);
+RETURN result||jsonb_build_object('payload',orbit_core_adapter.canonical_workspace_payload(p_subsidiary,result->'payload'),'tray',tray);
+END $f$;
+REVOKE ALL ON FUNCTION orbit_tenant_internal.foreward_people_dashboard(uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION orbit_tenant_internal.foreward_people_dashboard(uuid) TO authenticated;
+CREATE OR REPLACE FUNCTION public.foreward_people_dashboard_v2(p_subsidiary uuid)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path='' AS $f$ SELECT orbit_tenant_internal.foreward_people_dashboard(p_subsidiary) $f$;
+REVOKE ALL ON FUNCTION public.foreward_people_dashboard_v2(uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.foreward_people_dashboard_v2(uuid) TO authenticated;
+CREATE OR REPLACE FUNCTION orbit_tenant_internal.foreward_people_lifecycle(p_subsidiary uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $f$
+DECLARE result jsonb; commitments jsonb; outcomes jsonb;
+BEGIN
+IF auth.uid() IS NULL THEN RAISE EXCEPTION 'ORBIT_EXECUTIVE_ACCESS_DENIED' USING ERRCODE='42501'; END IF;
+result:=public.foreward_direction_lifecycle_v1(p_subsidiary);
+SELECT coalesce(jsonb_agg((t-'lead_slot')||jsonb_build_object('lead_people_id',CASE WHEN t->>'lead_slot' IS NULL THEN NULL ELSE orbit_core_adapter.people_id(p_subsidiary,'m'||(t->>'lead_slot')) END) ORDER BY ord),'[]'::jsonb) INTO commitments FROM jsonb_array_elements(result->'commitments') WITH ORDINALITY z(t,ord);
+SELECT coalesce(jsonb_agg((t-'lead_slot')||jsonb_build_object('lead_people_id',CASE WHEN t->>'lead_slot' IS NULL THEN NULL ELSE orbit_core_adapter.people_id(p_subsidiary,'m'||(t->>'lead_slot')) END) ORDER BY ord),'[]'::jsonb) INTO outcomes FROM jsonb_array_elements(result->'outcomes') WITH ORDINALITY z(t,ord);
+RETURN result||jsonb_build_object('commitments',commitments,'outcomes',outcomes);
+END $f$;
+REVOKE ALL ON FUNCTION orbit_tenant_internal.foreward_people_lifecycle(uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION orbit_tenant_internal.foreward_people_lifecycle(uuid) TO authenticated;
+CREATE OR REPLACE FUNCTION public.foreward_people_lifecycle_v2(p_subsidiary uuid)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path='' AS $f$ SELECT orbit_tenant_internal.foreward_people_lifecycle(p_subsidiary) $f$;
+REVOKE ALL ON FUNCTION public.foreward_people_lifecycle_v2(uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.foreward_people_lifecycle_v2(uuid) TO authenticated;
