@@ -1752,3 +1752,17 @@ CREATE OR REPLACE FUNCTION public.orbit_calendar_assignment_v1(p_id text, p_proj
 AS $function$ DECLARE saved text; owner_pid uuid; BEGIN IF NOT EXISTS(SELECT 1 FROM public.orbit_canonical_account_v1 a WHERE a.is_active AND a.role IN ('admin','lead','pm')) THEN RAISE EXCEPTION 'Calendar assignment denied' USING ERRCODE='42501'; END IF; IF p_owner_slot IS NOT NULL THEN IF p_owner_slot NOT BETWEEN 1 AND 5 THEN RAISE EXCEPTION 'Invalid legacy calendar owner' USING ERRCODE='22023'; END IF; SELECT i.people_id INTO owner_pid FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.subsidiary_id='e572a86b-aba4-422f-b404-2d28f30eb324'::uuid AND m.member_slot=p_owner_slot AND m.active AND m.persona<>'observer'; IF owner_pid IS NULL THEN RAISE EXCEPTION 'Invalid calendar People identity' USING ERRCODE='42501'; END IF; END IF; IF length(p_internal_notes)>3000 THEN RAISE EXCEPTION 'Notes too long' USING ERRCODE='22023'; END IF; UPDATE public.orbit_google_events SET project_id=p_project_id,customer_id=p_customer_id,owner_people_id=owner_pid,internal_notes=p_internal_notes WHERE id=p_id AND active RETURNING id INTO saved; IF saved IS NULL THEN RAISE EXCEPTION 'Active event not found' USING ERRCODE='22023'; END IF; RETURN jsonb_build_object('id',saved); END $function$
 ;
 ALTER TABLE public.orbit_google_events DROP COLUMN owner_slot;
+
+-- Retire numbered Super Admin slots while keeping the two approved identities and email-based authorization intact.
+LOCK TABLE orbit_tenant_internal.super_admins IN ACCESS EXCLUSIVE MODE;
+ALTER TABLE orbit_tenant_internal.super_admins ADD COLUMN people_id uuid;
+UPDATE orbit_tenant_internal.super_admins sa SET people_id=i.people_id FROM orbit_tenant_internal.identities i WHERE i.email=sa.email;
+DO $super_admin_roster$ DECLARE roster_check text; BEGIN
+IF (SELECT count(*) FROM orbit_tenant_internal.super_admins)<>2 OR (SELECT count(DISTINCT people_id) FROM orbit_tenant_internal.super_admins)<>2 THEN RAISE EXCEPTION 'Two approved Super Admin identities must be present'; END IF;
+SELECT string_agg(format('(email=%L AND people_id=%L::uuid)',email,people_id),' OR ' ORDER BY people_id) INTO roster_check FROM orbit_tenant_internal.super_admins;
+EXECUTE format('ALTER TABLE orbit_tenant_internal.super_admins ADD CONSTRAINT super_admins_approved_people CHECK (%s)',roster_check);
+END $super_admin_roster$;
+ALTER TABLE orbit_tenant_internal.super_admins ALTER COLUMN people_id SET NOT NULL;
+ALTER TABLE orbit_tenant_internal.super_admins DROP CONSTRAINT super_admins_pkey;
+ALTER TABLE orbit_tenant_internal.super_admins ADD CONSTRAINT super_admins_pkey PRIMARY KEY(people_id);
+ALTER TABLE orbit_tenant_internal.super_admins DROP COLUMN slot;
