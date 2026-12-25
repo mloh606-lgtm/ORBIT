@@ -58,11 +58,26 @@ function open(initial=""){
  const c=current;if(!c||!alive(c))return;
  close();const d=el("dialog");dialog=d;
  d.style.cssText="width:min(720px,calc(100vw - 32px));max-height:90vh;overflow:auto;border:1px solid #d8d5e7;border-radius:14px;padding:20px;color:inherit;background:var(--panel,#fff);box-sizing:border-box";
- d.setAttribute("aria-label","Subsidiary Google Calendar");d.addEventListener("close",()=>{if(dialog===d)close()});
+ d.className="orbit-calendar-polished";const style=el("style");style.textContent=`
+.orbit-calendar-polished{font:inherit;font-size:14px;line-height:1.5;box-shadow:0 20px 70px #16132b30}
+.orbit-calendar-polished::backdrop{background:#16132b55}
+.orbit-calendar-polished h2{font-size:21px;margin:0;letter-spacing:-.4px}
+.orbit-calendar-polished h3{font-size:15px;margin:18px 0 10px}
+.orbit-calendar-polished p{margin:8px 0;color:var(--muted,#64677a)}
+.orbit-calendar-polished input,.orbit-calendar-polished select,.orbit-calendar-polished textarea{font:inherit;color:inherit;background:var(--panel,#fff);border:1px solid #d8d5e7;border-radius:8px;padding:8px;min-width:0;box-sizing:border-box}
+.orbit-calendar-polished label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted,#64677a)}
+.orbit-calendar-polished .btn{min-height:36px;padding:7px 12px;border-radius:8px;white-space:normal}
+.orbit-calendar-polished .cal-primary{background:#6851d6;color:white;border-color:#6851d6}
+.orbit-calendar-polished .cal-connect{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.orbit-calendar-polished .cal-connect input{flex:1;min-width:120px}
+.orbit-calendar-polished .cal-status{font-size:12px;padding:8px 10px;background:#7777770b;border-radius:8px}
+.orbit-calendar-polished section{background:#77777705}
+@media(max-width:600px){.orbit-calendar-polished{padding:16px!important;width:calc(100vw - 20px)!important;max-height:90dvh!important}.orbit-calendar-polished h2{font-size:18px}.orbit-calendar-polished .cal-connect>*{width:100%}.orbit-calendar-polished input[type=date]{max-width:100%}}
+`;d.append(style);d.setAttribute("aria-label","Subsidiary Google Calendar");d.addEventListener("close",()=>{if(dialog===d)close()});
  const x=c.context(),header=el("div");header.style.cssText="display:flex;justify-content:space-between;align-items:center;gap:12px";
- header.append(el("h2",x.name+" · Google Calendar"),button("Close",close));d.append(header);
- d.append(el("p","Subsidiary calendar preview. Google appointment details are read-only; the existing importer is not replaced."));
- const status=el("p",initial);status.setAttribute("role","status");d.append(status);
+ const heading=el("div");heading.append(el("h2","Google Calendar"),el("p",x.name+" · Workspace integration"));header.append(heading,button("Close",close));d.append(header);
+ d.append(el("p","Read-only Google appointments. Your existing Calendar integration remains available."));
+ const status=el("p",initial);status.className="cal-status";status.setAttribute("role","status");d.append(status);
  const controls=el("div");controls.style.cssText="display:flex;flex-wrap:wrap;gap:8px;align-items:end";
  const dates=el("div");dates.style.cssText="display:flex;gap:8px;flex-wrap:wrap";
  const from=el("input"),to=el("input");from.type=to.type="date";from.value=x.date;to.value=x.date;
@@ -94,7 +109,7 @@ function open(initial=""){
     }
     events.append(row);
    }
-   if(!rows.length)events.append(el("p","No imported Google appointments in this date range."));
+   if(!rows.length)events.append(el("p","No appointments for this period. Select a different date range."));
   }catch(e){events.replaceChildren();throw e}
  }
  async function loadAccounts(){
@@ -104,17 +119,17 @@ function open(initial=""){
    const list=await rpc(c,"orbit_calendar_connections_v1");if(!Array.isArray(list))throw Error("Invalid connection response");if(dialog!==d)return;
    accounts.replaceChildren(el("h3","Google accounts"));
    const label=el("input");label.maxLength=120;label.placeholder="Account label";label.setAttribute("aria-label","Account label");
-   accounts.append(label,button("Connect Google account",()=>run(()=>begin(c,label.value.trim()||"Google Calendar"))));
+   const connectRow=el("div");connectRow.className="cal-connect";const connectButton=button("Connect Google account",()=>run(()=>begin(c,label.value.trim()||"Google Calendar")));connectButton.classList.add("cal-primary");connectRow.append(label,connectButton);accounts.append(connectRow);
    for(const item of list){
     const card=el("section");card.style.cssText="border:1px solid #ddd8ea;border-radius:9px;padding:10px;margin-top:8px;overflow-wrap:anywhere";
-    card.append(el("strong",item.label+" · "+item.status));
+    const stateLabel={legacy_unverified:"Verification required",connected:"Connected",disconnected:"Disconnected",not_configured:"Setup required"};card.append(el("strong",item.label),el("p",stateLabel[item.status]||"Status unavailable"));
     if(item.status==="connected"){
      card.append(button("Discover calendars",()=>run(async()=>{await edge(c,"orbit-google-calendar-discover",{connection:item.id});await loadAccounts()})));
      card.append(button("Disconnect locally",()=>{if(confirm("Disconnect this subsidiary only? Google account consent is retained; imported appointments are preserved."))run(async()=>{const r=await rpc(c,"orbit_calendar_disconnect_v1",{p_connection:item.id});if(r!==true)throw Error("Disconnection not confirmed");await loadAccounts()})}));
     }
     for(const s of item.sources||[]){
      const line=el("div");line.style.cssText="padding:8px 0;border-top:1px solid #e5e1ee;display:flex;flex-wrap:wrap;align-items:center;gap:6px";
-     line.append(el("span",s.calendar_id+" · "+(s.sync_status||"not synced")));
+     const source=el("div");source.style.cssText="flex:1;min-width:0;overflow-wrap:anywhere";const sourceName=s.display_name||s.summary||s.label||(s.calendar_id==="song.recruit@gmail.com"?"Song":s.calendar_id);source.append(el("strong",sourceName),el("p",({not_configured:"Setup required",synced:"Synced",success:"Synced",error:"Sync needs attention",pending:"Pending"})[s.sync_status]||"Sync status unavailable"));if(sourceName!==s.calendar_id){const detail=el("small",s.calendar_id);source.append(detail)}line.append(source);
      if(item.status==="connected"){
       line.append(button(s.sync_enabled?"Disable sync":"Enable sync",()=>run(async()=>{await rpc(c,"orbit_calendar_source_enable_v1",{p_source:s.id,p_enabled:!s.sync_enabled});await loadAccounts()})));
       if(s.sync_enabled)line.append(button("Sync now",()=>run(async()=>{await edge(c,"orbit-google-sync-universal",{source:s.id});await loadAccounts();await loadEvents();status.textContent="Sync request returned; check source status."})));
@@ -126,7 +141,7 @@ function open(initial=""){
  }
  controls.append(dates,button("Refresh appointments",()=>run(loadEvents)));
  if(x.persona==="admin")controls.append(button("Refresh accounts",()=>run(loadAccounts)));
- d.append(controls,accounts,events);document.body.append(d);d.showModal();
+ d.append(accounts,el("h3","Calendar appointments"),controls,events);document.body.append(d);d.showModal();
  run(async()=>{const results=await Promise.allSettled([loadAccounts(),loadEvents()]);const errors=results.filter(r=>r.status==="rejected").map(r=>r.reason.message);status.textContent=[initial,...errors].filter(Boolean).join(" · ")||"Ready."});
 }
 window.ORBIT_CALENDAR_UNIVERSAL={connect,disconnect,open};
