@@ -52,6 +52,13 @@ async function open(panel,o){
  function renderRecovery(){
   if(!Array.isArray(model.snapshots)||!Number.isSafeInteger(Number(model.current_revision)))throw Error('Invalid recovery response');
   const rev=Number(model.current_revision),s=section('Current revision '+rev);el('p','Protect a checkpoint before corrective changes. Recovery does not overwrite appointments, lifecycle history, or other protected registers.',s);
+  const settings=section('Recovery settings'),sg=grid(settings);
+  const enabled=field(sg,'Automatic snapshots','select',model.enabled?'true':'false',[['true','Enabled'],['false','Paused']]);
+  const count=field(sg,'Maximum ordinary snapshots','select',String(model.max_revisions),[10,25,50,100].map(n=>[String(n),String(n)]));
+  const periods=[7,30,90].map(n=>[String(n),n+' days']);if(o.scope.status!=='legacy')periods.unshift(['none','No age limit']);
+  const days=field(sg,'Retention period','select',model.max_days==null?'none':String(model.max_days),periods);
+  el('small','Protected checkpoints are retained separately. Pausing snapshots does not delete history.',settings);
+  button('Save recovery settings',settings,()=>{if(enabled.value==='false'&&model.enabled&&!confirm('Pause new snapshots? Existing history remains.'))return;run(()=>g.call(panel,'settings',{p_enabled:enabled.value==='true',p_count:Number(count.value),p_days:days.value==='none'?null:Number(days.value)}),true)},true);
   button('Protect current checkpoint',s,()=>{if(confirm('Protect current revision '+rev+'?'))run(()=>g.call(panel,'checkpoint',{p_expected:rev,p_confirm:'PROTECT CURRENT'}),true)},true);
   if(!model.snapshots.length)el('p','No saved checkpoints yet.');
   for(const r of model.snapshots){const item=section('Revision '+r.revision+(r.protected?' · Protected':''));el('small',String(r.saved_at)+' · '+r.activities+' activities',item);const bar=el('div',null,item);bar.className='toolbar';
