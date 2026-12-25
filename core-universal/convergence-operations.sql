@@ -1871,3 +1871,69 @@ RETURN QUERY SELECT m.persona,m.people_id,i.email FROM orbit_tenant_internal.sub
 WHERE s.id=sid AND (s.status='active' OR (s.status='legacy' AND s.name='NexPipo')) AND m.active AND m.persona<>'observer' AND m.people_id IS NOT NULL AND auth.uid() IS NOT NULL AND i.auth_user_id=auth.uid() AND i.email=lower(auth.jwt()->>'email') FOR SHARE OF s,m,i;
 IF NOT FOUND THEN RAISE EXCEPTION 'ORBIT_SUBSIDIARY_WRITE_DENIED' USING ERRCODE='42501'; END IF;
 END $f$;
+
+-- Make existing identity conversion safe for both persisted formats during the final cutover.
+CREATE OR REPLACE FUNCTION orbit_core_adapter.people_id(p_subsidiary uuid,p_slot text) RETURNS uuid LANGUAGE plpgsql STABLE SET search_path='' AS $f$
+DECLARE result uuid; BEGIN
+IF p_subsidiary IS NULL OR p_slot IS NULL THEN RAISE EXCEPTION 'Invalid scoped identity' USING ERRCODE='22023'; END IF;
+IF p_slot ~ '^m[0-9]+$' THEN SELECT m.people_id INTO result FROM orbit_tenant_internal.memberships m WHERE m.subsidiary_id=p_subsidiary AND 'm'||m.member_slot=p_slot;
+ELSIF p_slot ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN SELECT m.people_id INTO result FROM orbit_tenant_internal.memberships m WHERE m.subsidiary_id=p_subsidiary AND m.people_id=p_slot::uuid;
+ELSE RAISE EXCEPTION 'Invalid scoped identity' USING ERRCODE='22023'; END IF;
+IF result IS NULL THEN RAISE EXCEPTION 'Unmapped People identity' USING ERRCODE='22023'; END IF; RETURN result; END $f$;
+CREATE OR REPLACE FUNCTION orbit_core_adapter.member_slot(p_subsidiary uuid,p_id text) RETURNS text LANGUAGE plpgsql STABLE SET search_path='' AS $f$
+DECLARE result text; pid uuid; BEGIN pid:=orbit_core_adapter.people_id(p_subsidiary,p_id); SELECT 'm'||m.member_slot INTO result FROM orbit_tenant_internal.memberships m WHERE m.subsidiary_id=p_subsidiary AND m.people_id=pid; IF result IS NULL THEN RAISE EXCEPTION 'Unmapped member slot' USING ERRCODE='22023'; END IF; RETURN result; END $f$;
+CREATE OR REPLACE FUNCTION orbit_core_adapter.canonical_workspace_payload(p_sid uuid,p_payload jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path TO '' AS $f$
+DECLARE p jsonb; c jsonb; customers jsonb:='[]'; collection text; records jsonb; fields text[];
+BEGIN
+IF EXISTS(SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_payload->'salesTargets')='array' THEN p_payload->'salesTargets' ELSE '[]'::jsonb END) e WHERE (SELECT count(*) FROM jsonb_each(CASE WHEN jsonb_typeof(e->'allocations')='object' THEN e->'allocations' ELSE '{}'::jsonb END))<>(SELECT count(DISTINCT orbit_core_adapter.people_id(p_sid,key)) FROM jsonb_each(CASE WHEN jsonb_typeof(e->'allocations')='object' THEN e->'allocations' ELSE '{}'::jsonb END))) THEN RAISE EXCEPTION 'Duplicate sales allocation identity' USING ERRCODE='22023'; END IF;
+IF EXISTS(SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_payload->'activities')='array' THEN p_payload->'activities' ELSE '[]'::jsonb END) e WHERE (SELECT count(*) FROM jsonb_each(CASE WHEN jsonb_typeof(e->'planDate')='object' THEN e->'planDate' ELSE '{}'::jsonb END))<>(SELECT count(DISTINCT orbit_core_adapter.people_id(p_sid,key)) FROM jsonb_each(CASE WHEN jsonb_typeof(e->'planDate')='object' THEN e->'planDate' ELSE '{}'::jsonb END)) OR (SELECT count(*) FROM jsonb_each(CASE WHEN jsonb_typeof(e->'planOrder')='object' THEN e->'planOrder' ELSE '{}'::jsonb END))<>(SELECT count(DISTINCT orbit_core_adapter.people_id(p_sid,split_part(key,'|',1))::text||substr(key,strpos(key,'|'))) FROM jsonb_each(CASE WHEN jsonb_typeof(e->'planOrder')='object' THEN e->'planOrder' ELSE '{}'::jsonb END))) THEN RAISE EXCEPTION 'Duplicate activity planning identity' USING ERRCODE='22023'; END IF;
+p:=orbit_core_adapter.canonical_activity_payload(p_sid,p_payload);
+IF coalesce(p->>'activeUserId','')<>'' THEN p:=jsonb_set(p,'{activeUserId}',to_jsonb(orbit_core_adapter.people_id(p_sid,p->>'activeUserId'))); END IF;
+FOR c IN SELECT value FROM jsonb_array_elements(p->'customers') LOOP
+IF coalesce(c->>'relationshipOwner','')<>'' THEN c:=jsonb_set(c,'{relationshipOwner}',to_jsonb(orbit_core_adapter.people_id(p_sid,c->>'relationshipOwner'))); END IF;
+customers:=customers||jsonb_build_array(c); END LOOP;
+p:=jsonb_set(p,'{customers}',customers);
+FOREACH collection IN ARRAY ARRAY['meetingAgenda','projects'] LOOP
+IF jsonb_typeof(p->collection)='array' THEN
+fields:=CASE collection WHEN 'meetingAgenda' THEN ARRAY['assignee','createdBy','updatedBy','archivedBy'] ELSE ARRAY['lead','createdBy','updatedBy','archivedBy'] END;
+SELECT coalesce(jsonb_agg(orbit_core_adapter.map_event(p_sid,e,fields) ORDER BY ord),'[]'::jsonb) INTO records FROM jsonb_array_elements(p->collection) WITH ORDINALITY z(e,ord);
+p:=jsonb_set(p,ARRAY[collection],records);
+END IF;
+END LOOP;
+
+IF jsonb_typeof(p->'notes')='array' THEN SELECT coalesce(jsonb_agg(orbit_core_adapter.map_event(p_sid,e,ARRAY['userId']) ORDER BY ord),'[]'::jsonb) INTO records FROM jsonb_array_elements(p->'notes') WITH ORDINALITY z(e,ord); p:=jsonb_set(p,'{notes}',records); END IF;
+IF jsonb_typeof(p->'salesTargets')='array' THEN
+ SELECT coalesce(jsonb_agg(CASE WHEN jsonb_typeof(e->'allocations')='object' THEN jsonb_set(e,'{allocations}',(SELECT coalesce(jsonb_object_agg(orbit_core_adapter.people_id(p_sid,key)::text,value),'{}'::jsonb) FROM jsonb_each(e->'allocations'))) ELSE e END ORDER BY ord),'[]'::jsonb) INTO records FROM jsonb_array_elements(p->'salesTargets') WITH ORDINALITY z(e,ord); p:=jsonb_set(p,'{salesTargets}',records);
+END IF;
+IF jsonb_typeof(p->'privateDocuments')='array' THEN
+ SELECT coalesce(jsonb_agg(CASE WHEN jsonb_typeof(e->'versions')='array' THEN jsonb_set(orbit_core_adapter.map_event(p_sid,e,ARRAY['createdBy','updatedBy','archivedBy']),'{versions}',(SELECT coalesce(jsonb_agg(orbit_core_adapter.map_event(p_sid,v,ARRAY['by']) ORDER BY vo),'[]'::jsonb) FROM jsonb_array_elements(e->'versions') WITH ORDINALITY vz(v,vo))) ELSE orbit_core_adapter.map_event(p_sid,e,ARRAY['createdBy','updatedBy','archivedBy']) END ORDER BY ord),'[]'::jsonb) INTO records FROM jsonb_array_elements(p->'privateDocuments') WITH ORDINALITY z(e,ord); p:=jsonb_set(p,'{privateDocuments}',records);
+END IF;
+RETURN p;
+END $f$;
+CREATE OR REPLACE FUNCTION orbit_core_adapter.legacy_workspace_payload(p_sid uuid,p_payload jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path='' AS $f$
+DECLARE p jsonb:=p_payload; a jsonb; m jsonb; c jsonb; activities jsonb:='[]'; members jsonb:='[]'; customers jsonb:='[]'; collection text; records jsonb; fields text[];
+BEGIN
+IF EXISTS(SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_payload->'salesTargets')='array' THEN p_payload->'salesTargets' ELSE '[]'::jsonb END) e WHERE (SELECT count(*) FROM jsonb_each(CASE WHEN jsonb_typeof(e->'allocations')='object' THEN e->'allocations' ELSE '{}'::jsonb END))<>(SELECT count(DISTINCT orbit_core_adapter.member_slot(p_sid,key)) FROM jsonb_each(CASE WHEN jsonb_typeof(e->'allocations')='object' THEN e->'allocations' ELSE '{}'::jsonb END))) THEN RAISE EXCEPTION 'Duplicate sales allocation identity' USING ERRCODE='22023'; END IF;
+IF EXISTS(SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_payload->'activities')='array' THEN p_payload->'activities' ELSE '[]'::jsonb END) e WHERE (SELECT count(*) FROM jsonb_each(CASE WHEN jsonb_typeof(e->'planDate')='object' THEN e->'planDate' ELSE '{}'::jsonb END))<>(SELECT count(DISTINCT orbit_core_adapter.member_slot(p_sid,key)) FROM jsonb_each(CASE WHEN jsonb_typeof(e->'planDate')='object' THEN e->'planDate' ELSE '{}'::jsonb END)) OR (SELECT count(*) FROM jsonb_each(CASE WHEN jsonb_typeof(e->'planOrder')='object' THEN e->'planOrder' ELSE '{}'::jsonb END))<>(SELECT count(DISTINCT orbit_core_adapter.member_slot(p_sid,split_part(key,'|',1))::text||substr(key,strpos(key,'|'))) FROM jsonb_each(CASE WHEN jsonb_typeof(e->'planOrder')='object' THEN e->'planOrder' ELSE '{}'::jsonb END))) THEN RAISE EXCEPTION 'Duplicate activity planning identity' USING ERRCODE='22023'; END IF;
+FOR m IN SELECT value FROM jsonb_array_elements(p->'members') LOOP members:=members||jsonb_build_array(m||jsonb_build_object('id',orbit_core_adapter.member_slot(p_sid,m->>'id'))); END LOOP;
+FOR a IN SELECT value FROM jsonb_array_elements(p->'activities') LOOP activities:=activities||jsonb_build_array(orbit_core_adapter.activity_deep_legacy_identity(p_sid,a)); END LOOP;
+FOR c IN SELECT value FROM jsonb_array_elements(p->'customers') LOOP IF coalesce(c->>'relationshipOwner','')<>'' THEN c:=jsonb_set(c,'{relationshipOwner}',to_jsonb(orbit_core_adapter.member_slot(p_sid,c->>'relationshipOwner'))); END IF; customers:=customers||jsonb_build_array(c); END LOOP;
+IF coalesce(p->>'activeUserId','')<>'' THEN p:=jsonb_set(p,'{activeUserId}',to_jsonb(orbit_core_adapter.member_slot(p_sid,p->>'activeUserId'))); END IF;
+p:=p||jsonb_build_object('members',members,'activities',activities,'customers',customers);
+FOREACH collection IN ARRAY ARRAY['meetingAgenda','projects'] LOOP
+IF jsonb_typeof(p->collection)='array' THEN
+fields:=CASE collection WHEN 'meetingAgenda' THEN ARRAY['assignee','createdBy','updatedBy','archivedBy'] ELSE ARRAY['lead','createdBy','updatedBy','archivedBy'] END;
+SELECT coalesce(jsonb_agg(orbit_core_adapter.map_legacy_event(p_sid,e,fields) ORDER BY ord),'[]'::jsonb) INTO records FROM jsonb_array_elements(p->collection) WITH ORDINALITY z(e,ord);
+p:=jsonb_set(p,ARRAY[collection],records);
+END IF;
+END LOOP;
+
+IF jsonb_typeof(p->'notes')='array' THEN SELECT coalesce(jsonb_agg(orbit_core_adapter.map_legacy_event(p_sid,e,ARRAY['userId']) ORDER BY ord),'[]'::jsonb) INTO records FROM jsonb_array_elements(p->'notes') WITH ORDINALITY z(e,ord); p:=jsonb_set(p,'{notes}',records); END IF;
+IF jsonb_typeof(p->'salesTargets')='array' THEN
+ SELECT coalesce(jsonb_agg(CASE WHEN jsonb_typeof(e->'allocations')='object' THEN jsonb_set(e,'{allocations}',(SELECT coalesce(jsonb_object_agg(orbit_core_adapter.member_slot(p_sid,key)::text,value),'{}'::jsonb) FROM jsonb_each(e->'allocations'))) ELSE e END ORDER BY ord),'[]'::jsonb) INTO records FROM jsonb_array_elements(p->'salesTargets') WITH ORDINALITY z(e,ord); p:=jsonb_set(p,'{salesTargets}',records);
+END IF;
+IF jsonb_typeof(p->'privateDocuments')='array' THEN
+ SELECT coalesce(jsonb_agg(CASE WHEN jsonb_typeof(e->'versions')='array' THEN jsonb_set(orbit_core_adapter.map_legacy_event(p_sid,e,ARRAY['createdBy','updatedBy','archivedBy']),'{versions}',(SELECT coalesce(jsonb_agg(orbit_core_adapter.map_legacy_event(p_sid,v,ARRAY['by']) ORDER BY vo),'[]'::jsonb) FROM jsonb_array_elements(e->'versions') WITH ORDINALITY vz(v,vo))) ELSE orbit_core_adapter.map_legacy_event(p_sid,e,ARRAY['createdBy','updatedBy','archivedBy']) END ORDER BY ord),'[]'::jsonb) INTO records FROM jsonb_array_elements(p->'privateDocuments') WITH ORDINALITY z(e,ord); p:=jsonb_set(p,'{privateDocuments}',records);
+END IF;
+RETURN p;
+END $f$;
