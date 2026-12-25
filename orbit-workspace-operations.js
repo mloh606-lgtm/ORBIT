@@ -60,7 +60,12 @@ async function open(panel,o){
   el('small','Protected checkpoints are retained separately. Pausing snapshots does not delete history.',settings);
   button('Save recovery settings',settings,()=>{if(enabled.value==='false'&&model.enabled&&!confirm('Pause new snapshots? Existing history remains.'))return;run(()=>g.call(panel,'settings',{p_enabled:enabled.value==='true',p_count:Number(count.value),p_days:days.value==='none'?null:Number(days.value)}),true)},true);
   button('Protect current checkpoint',s,()=>{if(confirm('Protect current revision '+rev+'?'))run(()=>g.call(panel,'checkpoint',{p_expected:rev,p_confirm:'PROTECT CURRENT'}),true)},true);
-  if(!model.snapshots.length)el('p','No saved checkpoints yet.');
+  const history=section('Recovery history'),tools=el('div',null,history);tools.className='toolbar';
+  el('small',model.snapshots.length+' snapshots · '+model.snapshots.filter(x=>x.protected).length+' protected',history);
+  async function downloadHistory(){const result=await g.call(panel,'export',{p_revision:null});if(dead)return;const url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='orbit-'+o.scope.subsidiary_id+'-recovery.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+  button('Export full history',tools,()=>run(downloadHistory));
+  for(const [action,label] of [['prune','Prune expired history'],['clear','Clear ordinary history']])button(label,tools,()=>run(async()=>{await downloadHistory();if(dead)return;if(prompt('Verify the export is saved securely. Protected checkpoints remain. Type DELETE HISTORY to continue.')!=='DELETE HISTORY')return;await g.call(panel,action,{p_expected:rev,p_confirm:'DELETE HISTORY'});await o.refresh();await reload()}));
+  if(!model.snapshots.length)el('p','No saved checkpoints yet.',history);
   for(const r of model.snapshots){const item=section('Revision '+r.revision+(r.protected?' · Protected':''));el('small',String(r.saved_at)+' · '+r.activities+' activities',item);const bar=el('div',null,item);bar.className='toolbar';
    button('Export snapshot',bar,()=>run(async()=>{const result=await g.call(panel,'export',{p_revision:r.revision});if(dead)return;const url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='orbit-'+o.scope.subsidiary_id+'-revision-'+r.revision+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}));
    if(Number(r.revision)===rev)continue;
