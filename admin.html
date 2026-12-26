@@ -282,11 +282,11 @@ button.danger{color:#ad3651;border-color:#efc2ca}button:disabled{opacity:.48;cur
  <div id="access" class="panel hide"><h2>Administrator access required</h2><p id="accessReason">Sign in to Orbit with an administrator account first.</p><a class="btn" href="./">Go to Orbit sign-in</a></div>
  <div id="adminArea" class="hide"><nav id="settingsNav" aria-label="Settings sections" class="settings-nav"></nav><section class="panel" data-settings="dataKit" id="orbitDataKit" hidden>
 <h2>Data Management Kit</h2>
-<div class="grid"><div class="field"><label for="dmScope">Subsidiary</label><select id="dmScope"><option>Select subsidiary</option></select></div><div class="field"><label for="dmRegister">Register</label><select id="dmRegister"><option>Activities</option></select></div></div>
+<div class="grid"><div class="field"><label for="dmScope">Subsidiary</label><select id="dmScope"><option>Select subsidiary</option></select></div><div class="field"><label for="dmRegister">Register</label><select id="dmRegister"><option value="activities">Activities</option><option value="customers">Customers</option></select></div></div>
 <div class="actions"><input id="dmSearch" type="search" placeholder="Search activities" aria-label="Search activities" style="max-width:300px"><button id="dmReload">Refresh</button><button id="dmSelectAll">Select visible</button><button id="dmExportCsv">Export CSV</button><button id="dmExportJson">Export JSON</button><button id="dmEditTemplate">Update template</button></div>
 <p class="muted small" id="dmCount">Select a subsidiary</p>
 <div class="dm-scroll tablewrap"><table><thead><tr><th>Select</th><th>Activity</th><th>Due</th><th>Stage</th><th>Owner</th><th>Record ID</th></tr></thead><tbody id="dmRows"></tbody></table></div>
-<div class="grid"><div class="field"><label for="dmOperation">Operation</label><select id="dmOperation"><option value="import">Bulk import</option><option value="update">Bulk update</option><option value="delete">Bulk delete</option><option value="cancel">Cancel activities (retain history)</option></select></div><div class="field" id="dmUpload"><label for="dmFile">Excel (.xlsx) or CSV file</label><input type="file" id="dmFile" accept=".csv,.xlsx"><button id="dmTemplate">Download activity template (CSV)</button></div></div>
+<div class="grid"><div class="field"><label for="dmOperation">Operation</label><select id="dmOperation"><option value="import">Bulk import</option><option value="update">Bulk update</option><option value="delete">Bulk delete</option><option value="cancel">Cancel activities (retain history)</option></select></div><div class="field" id="dmUpload"><label for="dmFile">Excel (.xlsx), CSV or JSON file</label><input type="file" id="dmFile" accept=".csv,.xlsx,.json"><button id="dmTemplate">Download activity template (CSV)</button></div></div>
 <p class="muted small" id="dmHelp">Use ISO dates. Blank owner uses your own People ID. Existing IDs and identical title/date/owner combinations are skipped. Maximum 100 rows per batch.</p>
 <div id="dmMapping" class="dm-mapping"></div>
 <details class="small"><summary>Owner reference IDs</summary><ul id="dmOwnerList"></ul></details>
@@ -472,7 +472,7 @@ const recordingNames={account:'Account and persona changes',harvest:'Harvest app
  boot().catch(err=>access('Cannot start administration: '+err.message));
 })();
 </script>
-<script src="./orbit-data-kit.js?v=1.1"></script><script src="./orbit-access-r47.js"></script><script>(()=>{'use strict';
+<script src="./orbit-data-kit.js?v=1.2"></script><script src="./orbit-access-r47.js"></script><script>(()=>{'use strict';
 const $=id=>document.getElementById(id),nav=$('settingsNav'),legacyId='e572a86b-aba4-422f-b404-2d28f30eb324',params=new URLSearchParams(location.search);
 const labels={dataKit:'Data Management Kit',people:'Group People Register',organisation:'Organisation',commercial:'Commercial',editions:'Edition Studio',team:'Team',subsidiaries:'Subsidiaries',access:'Access & personas',recovery:'Data recovery',recording:'Recording & Storage',health:'System health',deployment:'Release & Deployment',integration:'Integration & Reconciliation'};
 let scope,available=new Set(),teamLoading=false,teamMounted=false;
