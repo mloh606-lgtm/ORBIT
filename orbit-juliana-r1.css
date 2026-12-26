@@ -1,0 +1,207 @@
+/* ORBIT Juliana enterprise refinement R1. Presentation only. */
+:root[data-juliana-page]{--jul-gap:10px;--jul-radius:10px;--jul-border:#e0e4ec;--jul-muted:#687185;--jul-surface:#fff;--jul-accent:#6755d5;--jul-tint:#f5f6fa}
+:root[data-juliana-page="foreward"]{--jul-border:#35424b;--jul-muted:#aab7c0;--jul-surface:#151c21;--jul-accent:#bdff59;--jul-tint:#1c252c}
+:root[data-juliana-page] :where(button,input,select,textarea){font-variant-numeric:tabular-nums}
+:root[data-juliana-page] :where(.btn,.button){letter-spacing:0}
+:root[data-juliana-page] :where(.panel,.card,.stat,.info-panel,.record){min-width:0}
+:root[data-juliana-page] :where(.micro,.muted,.subtext,.small,.hint){line-height:1.45}
+:root[data-juliana-page] :where(.tablewrap,.jul-scroll){scrollbar-width:thin}
+:root[data-juliana-page] :where(.jul-scroll){overflow:auto;min-width:0}
+:root[data-juliana-page] .jul-panel{min-width:0;background:var(--jul-surface);border:1px solid var(--jul-border);border-radius:var(--jul-radius);overflow:hidden}
+:root[data-juliana-page] .jul-panel-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid var(--jul-border)}
+:root[data-juliana-page] .jul-panel-head h3{font-size:14px;margin:0}
+:root[data-juliana-page] .jul-panel-head small{font-size:11px;color:var(--jul-muted)}
+:root[data-juliana-page] .jul-table{width:100%;min-width:660px;border-collapse:separate;border-spacing:0;text-align:left;font-size:12px;font-variant-numeric:tabular-nums}
+:root[data-juliana-page] .jul-table thead th{position:sticky;top:0;z-index:1;background:var(--jul-tint);color:var(--jul-muted);font-size:10px;font-weight:750;white-space:nowrap;padding:8px 10px;border-bottom:1px solid var(--jul-border)}
+:root[data-juliana-page] .jul-table tbody td{padding:9px 10px;vertical-align:middle;border-bottom:1px solid #edf0f5;line-height:1.35;overflow-wrap:anywhere}
+:root[data-juliana-page] .jul-table tbody tr:last-child td{border-bottom:0}
+:root[data-juliana-page] .jul-table tbody tr:hover{background:#faf9ff}
+:root[data-juliana-page] .jul-table small{display:block;color:var(--jul-muted);font-size:10px;margin-top:3px}
+:root[data-juliana-page] .jul-record{border:0;background:transparent;text-align:left;padding:0;color:#5242ad;font-weight:700;font-size:12px;overflow-wrap:anywhere;cursor:pointer}
+:root[data-juliana-page] .jul-record:hover{text-decoration:underline}
+:root[data-juliana-page] .jul-empty{text-align:center;color:var(--jul-muted);padding:24px!important}
+:root[data-juliana-page] .jul-tag{display:inline-block;padding:3px 6px;border-radius:5px;font-size:10px;font-weight:650;background:#f0edfc;color:#5541ae}
+:root[data-juliana-page] .jul-tag.good{background:#e6f5ed;color:#1b7455}
+:root[data-juliana-page] .jul-tag.warn{background:#fff3d8;color:#906218}
+:root[data-juliana-page] .jul-tag.neutral{background:#eef0f4;color:#697184}
+:root[data-juliana-page] .jul-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:10px}
+:root[data-juliana-page] .jul-metric{background:var(--jul-surface);border:1px solid var(--jul-border);border-radius:var(--jul-radius);padding:10px 12px;display:grid;gap:5px;min-width:0}
+:root[data-juliana-page] .jul-metric span{font-size:11px;color:var(--jul-muted);font-weight:650}
+:root[data-juliana-page] .jul-metric strong{font-size:24px;line-height:1.1;letter-spacing:-.6px}
+:root[data-juliana-page="workspace"] #main .jul-scroll{max-height:clamp(240px,53vh,700px)}
+:root[data-juliana-page="workspace"] #main .jul-customer-table tr{cursor:pointer}
+:root[data-juliana-page="workspace"] #main .jul-project-table{min-width:900px}
+:root[data-juliana-page="workspace"] #main .jul-project-table progress{display:block;width:100%;min-width:70px;height:6px;margin:5px 0;accent-color:var(--jul-accent)}
+:root[data-juliana-page="workspace"] #main .jul-project-table .orbit-project-actions{margin:0;gap:4px}
+:root[data-juliana-page="workspace"] #main .jul-project-table .btn{font-size:11px;padding:5px 7px;white-space:normal}
+/* Shared workspace. Preserve layout geometry, fixed chrome and all editor/drag controls. */
+:root[data-juliana-page="workspace"] #main>.welcome{margin-bottom:8px;gap:8px}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="work"] .perspective-nav{gap:6px;margin-bottom:10px}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="work"] .perspective-tab{border-radius:7px;padding:8px;min-width:0}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="work"] .work-toolbar{margin-bottom:10px;gap:6px}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="work"] .agile-panel{border:1px solid var(--jul-border);border-radius:var(--jul-radius);box-shadow:none}
+:root[data-juliana-page="workspace"] #main .agile-panel>.panel-header{padding:12px;gap:8px}
+:root[data-juliana-page="workspace"] #main .agile-panel .panel-title{font-size:15px}
+:root[data-juliana-page="workspace"] #main .agile-panel .subtext{font-size:11px;margin:3px 0 0}
+:root[data-juliana-page="workspace"] #main .kanban-scroller{padding:0 10px 10px}
+:root[data-juliana-page="workspace"] #main .kanban-board{gap:8px}
+:root[data-juliana-page="workspace"] #main .kanban-column{border-radius:8px;border-color:var(--jul-border);background:#f5f6fa;min-height:260px}
+:root[data-juliana-page="workspace"] #main .kanban-heading{padding:9px 8px;background:#eef0f5;border-radius:7px 7px 0 0}
+:root[data-juliana-page="workspace"] #main .agile-card{padding:9px;margin-bottom:6px;border-radius:7px;box-shadow:none}
+:root[data-juliana-page="workspace"] #main .agile-card-foot{margin-top:7px;padding-top:6px}
+:root[data-juliana-page="workspace"] #main .gantt-scroll{scrollbar-width:thin}
+:root[data-juliana-page="workspace"] #main .gantt-left-label{padding-left:10px}
+:root[data-juliana-page="workspace"] #main .gantt-name{padding-inline:9px}
+:root[data-juliana-page="workspace"] #main .gantt-footer{padding:8px 12px}
+:root[data-juliana-page="workspace"] #main .sprint-chips{padding:0 12px 10px;gap:6px}
+:root[data-juliana-page="workspace"] #main .sprint-chip{border-radius:7px}
+:root[data-juliana-page="workspace"] #main .sprint-section{padding:12px;min-width:0}
+:root[data-juliana-page="workspace"] #main .sprint-section-head{margin-bottom:8px;gap:6px}
+:root[data-juliana-page="workspace"] #main .sprint-task{padding:8px 2px;gap:8px}
+:root[data-juliana-page="workspace"] #main .sprint-task small{margin-top:3px;line-height:1.35}
+:root[data-juliana-page="workspace"] #main .kanban-empty{padding:16px 10px}
+/* My Day: tighter hierarchy without touching task state, alerts or existing fixed regions. */
+:root[data-juliana-page="workspace"] #main[data-orbit-view="pulse"] .pulse-hero{padding:14px 16px;border-radius:10px;gap:10px}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="pulse"] .pulse-hero h2{font-size:20px;margin:3px 0}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="pulse"] .pulse-stats{gap:8px}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="pulse"] .pulse-stat{border-radius:10px;box-shadow:none;padding:10px 12px}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="pulse"] .pulse-stat strong{font-size:24px;letter-spacing:-.5px}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="pulse"] .pulse-layout{gap:10px}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="pulse"] .pulse-panel{border-radius:10px;padding:10px 12px;box-shadow:none}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="pulse"] .pulse-sectionhead{margin-bottom:8px}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="pulse"] .pulse-task{border-radius:8px;padding:9px;gap:8px}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="pulse"] .pulse-person{margin:5px 0;padding:8px;border-radius:8px}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="pulse"] .pulse-empty{padding:14px;border-radius:8px}
+/* Calendar: preserve date-cell heights, week snapping and the day agenda. */
+:root[data-juliana-page="workspace"] #main :is(.orbit-calendar-main,.panels>.panel){border-radius:10px;box-shadow:none}
+:root[data-juliana-page="workspace"] #main .orbit-calendar-main .panel-header{padding:10px 12px;gap:8px}
+:root[data-juliana-page="workspace"] #main .calendar-tools{gap:6px}
+:root[data-juliana-page="workspace"] #main .orbit-calendar-people{gap:6px}
+:root[data-juliana-page="workspace"] #main .orbit-calendar-person{border-radius:7px}
+:root[data-juliana-page="workspace"] #main .agenda-entry{padding:8px 0;gap:8px}
+:root[data-juliana-page="workspace"] #main .side-section{padding:12px}
+:root[data-juliana-page="workspace"] #main .agenda-sub{line-height:1.35}
+/* Activity and customer register. */
+:root[data-juliana-page="workspace"] #main .orbit-record-toolbar{margin-bottom:8px;gap:7px}
+:root[data-juliana-page="workspace"] #main .orbit-record-toolbar .search{border-radius:7px}
+:root[data-juliana-page="workspace"] #main .orbit-activity-toolbar+.section-note{font-size:11px;margin:0 0 8px;color:var(--jul-muted)}
+:root[data-juliana-page="workspace"] #main #orbitActivityResults .activity-list{gap:0;border:1px solid var(--jul-border);border-radius:10px;overflow:hidden;background:#fff}
+:root[data-juliana-page="workspace"] #main #orbitActivityResults .activity-row{border:0;border-radius:0;box-shadow:none;border-bottom:1px solid #edf0f5;padding:9px 12px;gap:9px}
+:root[data-juliana-page="workspace"] #main #orbitActivityResults .activity-row:last-child{border-bottom:0}
+:root[data-juliana-page="workspace"] #main #orbitActivityResults .activity-row:hover{background:#faf9ff}
+:root[data-juliana-page="workspace"] #main #orbitActivityResults .row-sub{line-height:1.35;margin-top:3px}
+:root[data-juliana-page="workspace"] #main .orbit-customer-graphics{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:8px}
+:root[data-juliana-page="workspace"] #main .orbit-customer-graphics>.info-panel{margin:0!important;padding:10px 12px;border-radius:10px;box-shadow:none}
+:root[data-juliana-page="workspace"] #main .orbit-customer-graphics>.info-panel h3{font-size:14px;margin-bottom:6px}
+:root[data-juliana-page="workspace"] #main .orbit-customer-graphics .form-grid{gap:5px}
+:root[data-juliana-page="workspace"] #main .orbit-customer-graphics .form-grid>.info-panel{padding:7px;border-radius:6px;box-shadow:none}
+:root[data-juliana-page="workspace"] #main .orbit-customer-graphics p.micro{margin:4px 0 0}
+:root[data-juliana-page="workspace"] #main #orbitCustomerResults .card-grid{gap:8px}
+:root[data-juliana-page="workspace"] #main #orbitCustomerResults .customer-card{padding:12px;border-radius:10px;box-shadow:none}
+:root[data-juliana-page="workspace"] #main #orbitCustomerResults .customer-name{margin:7px 0 3px}
+:root[data-juliana-page="workspace"] #main #orbitCustomerResults .customer-divider{margin:8px 0}
+:root[data-juliana-page="workspace"] #main #orbitCustomerResults .meta-line{padding:3px 0}
+/* Choreographer: preserve drag/tap geometry and date strip. */
+:root[data-juliana-page="workspace"] #main[data-orbit-view="choreo"] .ch-people{gap:6px;margin-bottom:8px}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="choreo"] .ch-person{border-radius:8px;padding:8px}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="choreo"] .ch-datebar{margin:6px 0;gap:6px}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="choreo"] .ch-days{gap:6px;margin-bottom:10px}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="choreo"] .ch-day{border-radius:8px}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="choreo"] .ch-board{gap:10px}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="choreo"] .ch-board>.pulse-panel{border-radius:10px;box-shadow:none}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="choreo"] .ch-source{border-radius:8px;padding:9px;margin-bottom:6px}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="choreo"] .ch-plan-item .pulse-task{border-radius:8px;padding:9px}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="choreo"] .pulse-sectionhead{margin-bottom:7px}
+/* People, backup and library. Cookie artwork and backup controls remain untouched. */
+:root[data-juliana-page="workspace"] #main[data-orbit-view="team"] .team-grid{gap:10px}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="team"] .team-card{border-radius:10px;padding:12px;box-shadow:none}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="team"] .team-card-footer{margin:8px 0;padding:8px 0}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="team"] .team-card .jar-card{padding:8px!important}
+:root[data-juliana-page="workspace"] #main[data-orbit-view="data"] .info-panel{padding:13px;border-radius:10px;box-shadow:none}
+:root[data-juliana-page="workspace"] #orbitLibraryRoot .lib-shell{border-radius:10px;background:#f5f6fa}
+:root[data-juliana-page="workspace"] #orbitLibraryRoot .lib-head{padding:12px 16px;border-radius:10px 10px 0 0;background:#38315e}
+:root[data-juliana-page="workspace"] #orbitLibraryRoot .lib-head h2{font-size:21px;margin:2px 0}
+:root[data-juliana-page="workspace"] #orbitLibraryRoot .lib-head p{font-size:12px}
+:root[data-juliana-page="workspace"] #orbitLibraryRoot .lib-body{padding:12px}
+:root[data-juliana-page="workspace"] #orbitLibraryRoot .lib-card{padding:10px 12px;margin:0;border-radius:0;border-top:0;gap:8px}
+:root[data-juliana-page="workspace"] #orbitLibraryRoot .lib-card:first-of-type{border-top:1px solid #e4e0ed;border-radius:8px 8px 0 0}
+:root[data-juliana-page="workspace"] #orbitLibraryRoot .lib-card:last-of-type{border-radius:0 0 8px 8px}
+:root[data-juliana-page="workspace"] #orbitLibraryRoot .lib-card h3{font-size:14px;margin:4px 0}
+:root[data-juliana-page="workspace"] #orbitLibraryRoot .lib-card p{font-size:12px;margin:4px 0}
+:root[data-juliana-page="workspace"] #orbitLibraryRoot .lib-tags{margin:4px 0}
+:root[data-juliana-page="workspace"] #orbitLibraryRoot .lib-tools{gap:6px;margin-bottom:8px}
+/* Settings and Data Management Kit. Existing table/mobile mapping rules remain authoritative. */
+:root[data-juliana-page="settings"] #r47-main .top{gap:8px;margin-bottom:10px}
+:root[data-juliana-page="settings"] #r47-main #settingsTitle{font-size:24px;letter-spacing:-.5px;margin:0 0 4px}
+:root[data-juliana-page="settings"] #adminArea .panel{padding:12px 14px;border-radius:10px;border-color:var(--jul-border);box-shadow:none;margin-bottom:10px}
+:root[data-juliana-page="settings"] #adminArea .panel h2{font-size:17px;letter-spacing:-.2px;margin:0 0 9px}
+:root[data-juliana-page="settings"] #adminArea .panel h3{font-size:13px;margin:12px 0 6px}
+:root[data-juliana-page="settings"] #adminArea .panel .grid{gap:8px 12px}
+:root[data-juliana-page="settings"] #adminArea .panel .actions{gap:6px;margin-top:8px}
+:root[data-juliana-page="settings"] #adminArea .panel :is(td,th){padding:8px}
+:root[data-juliana-page="settings"] #adminArea .panel th{background:#f5f6fa;color:#59647a}
+:root[data-juliana-page="settings"] #adminArea .tablewrap{border-radius:8px}
+:root[data-juliana-page="settings"] #adminArea .settings-nav{margin:8px 0 12px;gap:6px}
+:root[data-juliana-page="settings"] #orbitDataKit .dm-scroll{border:1px solid var(--jul-border);border-radius:8px}
+/* Horizon: decision-ready compact metrics and lists. */
+:root[data-juliana-page="horizon"] #app .header{margin-bottom:10px;padding-block:8px}
+:root[data-juliana-page="horizon"] #app .header h1{font-size:25px;letter-spacing:-.4px;margin:5px 0}
+:root[data-juliana-page="horizon"] #app .tabs{gap:6px;margin-bottom:10px}
+:root[data-juliana-page="horizon"] #app .controls{gap:6px;margin-bottom:10px}
+:root[data-juliana-page="horizon"] #app .grid,:root[data-juliana-page="horizon"] #app .stack{gap:8px}
+:root[data-juliana-page="horizon"] #app .panel{padding:12px;border:1px solid var(--jul-border);border-radius:10px;box-shadow:none}
+:root[data-juliana-page="horizon"] #app .kpi .number{font-size:26px;letter-spacing:-.5px;margin:5px 0 3px}
+:root[data-juliana-page="horizon"] #app .kpi .sub{font-size:10px}
+:root[data-juliana-page="horizon"] #app .list .item{padding:9px 10px;border-radius:7px;gap:6px}
+/* In-tray: retain all routing and decision actions. */
+:root[data-juliana-page="intray"] #app .hero{padding:14px 16px;border-radius:10px;margin:10px 0}
+:root[data-juliana-page="intray"] #app .hero h1{font-size:24px;margin:3px 0 5px}
+:root[data-juliana-page="intray"] #app .hero p{font-size:12px;line-height:1.45;margin:0}
+:root[data-juliana-page="intray"] #app .card{padding:12px 14px;border-radius:10px;margin:8px 0;box-shadow:none}
+:root[data-juliana-page="intray"] #app .card h2{font-size:15px;margin:0}
+:root[data-juliana-page="intray"] #app .record{padding:9px 0;gap:8px}
+:root[data-juliana-page="intray"] #app .row{gap:8px}
+/* Workspace selector. */
+:root[data-juliana-page="directory"] main{padding:18px;border-radius:12px}
+:root[data-juliana-page="directory"] main h1{font-size:24px;letter-spacing:-.4px;margin:10px 0 0}
+:root[data-juliana-page="directory"] main #directory{padding:12px 0}
+:root[data-juliana-page="directory"] main .status{margin:10px 0;font-size:12px}
+/* Agenda: preserve the three-column decision layout and recording controls. */
+:root[data-juliana-page="agenda"] main#r47-main{padding:16px 22px}
+:root[data-juliana-page="agenda"] .hero{padding:10px 12px;border-radius:10px;margin:8px 0}
+:root[data-juliana-page="agenda"] .hero h1{font-size:23px;letter-spacing:-.4px}
+:root[data-juliana-page="agenda"] .agenda-filters{gap:8px;padding-bottom:10px}
+:root[data-juliana-page="agenda"] .agenda-item>summary{padding:8px 10px;border-radius:6px}
+:root[data-juliana-page="agenda"] .agenda-columns{padding:10px;gap:10px}
+:root[data-juliana-page="agenda"] .agenda-bullets{font-size:12px;line-height:1.45}
+/* FOREWARD remains a distinct dark executive product. */
+:root[data-juliana-page="foreward"] #app .screenhead{gap:10px;margin-bottom:12px}
+:root[data-juliana-page="foreward"] #app .screenhead h1{font-size:clamp(23px,2.7vw,34px);letter-spacing:-.6px}
+:root[data-juliana-page="foreward"] #app .screenhead p{font-size:12px}
+:root[data-juliana-page="foreward"] #app :is(.stats,.grid,.columns,.directgrid,.symphony-grid){gap:9px}
+:root[data-juliana-page="foreward"] #app :is(.card,.stat,.banner){border-radius:10px;box-shadow:none}
+:root[data-juliana-page="foreward"] #app .section[id] .stat{padding:10px 12px}
+:root[data-juliana-page="foreward"] #app .stat strong{font-size:clamp(25px,3vw,37px);letter-spacing:-.7px;margin:5px 0 3px}
+:root[data-juliana-page="foreward"] #app .card{padding:12px}
+:root[data-juliana-page="foreward"] #app .card h3{font-size:14px;margin:0 0 6px}
+:root[data-juliana-page="foreward"] #app #execList .record{min-height:0;padding:12px;border-radius:10px}
+:root[data-juliana-page="foreward"] #app .request-card{padding:10px 0!important}
+:root[data-juliana-page="foreward"] #app .rec-sub{line-height:1.35}
+:root[data-juliana-page="foreward"] #app .directgrid h2{font-size:17px}
+@media(max-width:800px){:root[data-juliana-page="workspace"] #main .orbit-customer-graphics{grid-template-columns:1fr}}
+@media(max-width:600px){
+ :root[data-juliana-page] .jul-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ :root[data-juliana-page] .jul-metric{padding:9px}
+ :root[data-juliana-page] .jul-table{min-width:600px}
+ :root[data-juliana-page="workspace"] #main[data-orbit-view="work"] .perspective-nav{display:flex;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin}
+ :root[data-juliana-page="workspace"] #main[data-orbit-view="work"] .perspective-tab{flex:0 0 auto;min-height:44px;white-space:nowrap;padding:8px 12px}
+ :root[data-juliana-page="workspace"] #main[data-orbit-view="pulse"] .pulse-stat{padding:8px}
+ :root[data-juliana-page="workspace"] #main[data-orbit-view="pulse"] .pulse-panel{padding:9px}
+ :root[data-juliana-page="workspace"] #main #orbitActivityResults .activity-row{padding:8px}
+ :root[data-juliana-page="workspace"] #main .orbit-customer-graphics .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ :root[data-juliana-page="settings"] #adminArea .panel{padding:10px}
+ :root[data-juliana-page="agenda"] main#r47-main{padding:12px}
+ :root[data-juliana-page="foreward"] #app .screenhead h1{font-size:24px}
+ :root[data-juliana-page="foreward"] #app .stat strong{font-size:27px}
+}
+@media(pointer:coarse){:root[data-juliana-page] :where(.jul-record,.jul-table .btn){min-height:44px}}
