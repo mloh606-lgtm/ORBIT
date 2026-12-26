@@ -71,6 +71,7 @@ body:not(.orbit-ready) .app{display:none!important}
 
 /* Cookie Jar visual refresh */
 .jar-card{display:flex;align-items:center;gap:14px;min-height:145px;padding:14px 16px;background:linear-gradient(135deg,#fff,#f7f8fc);border:1px solid #e4e7f1;border-radius:14px;color:#2e354d;box-shadow:0 3px 12px #242a4909;transition:border-color .15s,box-shadow .15s}.jar-card:hover{border-color:#a9a4df;box-shadow:0 6px 20px #30356517}.jar-illustration{display:flex;justify-content:center;align-items:center;flex:none;width:118px}.jar-card .jar-art{width:110px;height:auto}.jar-card .jar-info{display:grid;flex:1;min-width:0;gap:6px}.jar-card .jar-info>b{font-size:10px;letter-spacing:1.1px;font-weight:800;color:#787295}.jar-card .jar-info>strong{font-size:29px;line-height:1.05;color:#30334c;font-weight:800;white-space:nowrap}.jar-card .jar-info>strong small{font-size:12px;color:#8a90a2;font-weight:600}.jar-card .jar-status,.jar-card .jar-alert{font-size:11px;line-height:1.35;color:#636c82}.jar-card .jar-alert{color:#a16b39}.jar-card .jar-open{font-size:10px;color:#6158b3;font-weight:800}.jar-meter{display:block;height:6px;background:#e7e9f2;border-radius:20px;overflow:hidden}.jar-meter i{display:block;height:100%;background:#7364ce;border-radius:20px}.jar-detail-art .jar-art{width:100%;max-width:130px;height:auto}@media(max-width:650px){.jar-card{min-height:125px;padding:12px;gap:10px}.jar-illustration{width:85px}.jar-card .jar-art{width:82px}.jar-card .jar-info>strong{font-size:24px}}
+@keyframes orbitCommunicationSuccess{0%{opacity:0;transform:translateY(6px) scale(.94)}55%{opacity:1;transform:translateY(0) scale(1.04)}100%{transform:scale(1)}}@keyframes orbitCommunicationSending{50%{opacity:.55}}.orbit-communication-success{animation:orbitCommunicationSuccess .38s ease-out}.orbit-communication-sending{animation:orbitCommunicationSending .8s ease-in-out infinite}@media(prefers-reduced-motion:reduce){.orbit-communication-success,.orbit-communication-sending{animation:none!important}}
 </style>
 <link rel="stylesheet" href="./orbit-library.css?v=261210">
 <style id="orbit-harmony-261217">
@@ -789,7 +790,7 @@ function load(){if(requestedScope)return mkSample();try{const raw=localStorage.g
 function save(){try{if(requestedScope&&!selectedScope)return true;localStorage.setItem(accountKey(STORAGE),JSON.stringify(data));return true}catch(e){alert('Your browser could not save data. Export a JSON backup now.');return false}}
 function commit(msg){if(scoped()&&scopeReadOnly){cloudSetData(cloudBase);orbitActionAlert('This workspace membership is read-only.');return}if(msg!=='Example workspace loaded')data.isSample=false;save();render();if(state.detailId)renderDrawer();if(msg)toast(msg);cloudWrite()}
 function orbitActionAlert(msg){window.alert('Action not permitted\n\n'+msg)}
-function toast(msg){if(/^(Only\b|You cannot\b|You can only\b|You can arrange\b|Nudges do not\b|Choose\b|Due or overdue work cannot\b|No adjustable Leading Trail\b|Trail Start must\b|A nudge is pending\b)/i.test(String(msg))){orbitActionAlert(msg);return}const root=document.getElementById('toastRoot');root.innerHTML='<div class="toast" role="status">'+html(msg)+'</div>';clearTimeout(toast.timer);toast.timer=setTimeout(()=>{root.innerHTML=''},2600)}
+function toast(msg){if(/^(Only\b|You cannot\b|You can only\b|You can arrange\b|Nudges do not\b|Choose\b|Due or overdue work cannot\b|No adjustable Leading Trail\b|Trail Start must\b|A nudge is pending\b)/i.test(String(msg))){orbitActionAlert(msg);return}const root=document.getElementById('toastRoot');root.innerHTML='<div class="toast '+(/^[✓]/.test(msg)?'orbit-communication-success':'')+'" role="status">'+html(msg)+'</div>';clearTimeout(toast.timer);toast.timer=setTimeout(()=>{root.innerHTML=''},2600)}
 function getItems(){return data.activities.filter(a=>state.teamFilter==='all'||a.createdBy===state.teamFilter||a.ownerId===state.teamFilter||a.coLeadId===state.teamFilter)}
 function sortedActivities(list){return [...list].sort((a,b)=>(a.date+' '+(a.time||'99:99')).localeCompare(b.date+' '+(b.time||'99:99')))}
 function isOverdue(a){return pulseOpen(a)&&!!a.date&&a.date<localDate(new Date())}
@@ -982,7 +983,7 @@ function workspaceMessagePending(person=pulsePerson()){
  const key=cloudAuthEpoch+':'+selectedScope?.subsidiary_id+':'+person;
  if(communicationCache.key!==key||communicationCache.error)return null;
  if(person===data.activeUserId)return communicationCache.rows.filter(e=>e.unread).length;
- const roster=cloudRoster.find(m=>m.people_id===person);
+ const roster=cloudRoster.find(m=>m.people_id===person||('m'+m.member_slot)===person);
  const pid=roster?.people_id;
  return communicationCache.rows.filter(e=>e.sent&&(e.receipts||[]).some(r=>!r.acknowledged_at&&(pid?r.people_id===pid:r.name===member(person).name))).length;
 }
@@ -1001,7 +1002,7 @@ async function activityInboxRefresh(force=false){
  activityInboxLoading=true;activityInboxLast=Date.now();const identity=cloudEmail,epoch=cloudAuthEpoch,scope=selectedScope?.subsidiary_id;
  try{const {data:rows,error}=await cloudActivityRpc('orbit_activity_feed',{p_activity:null,p_offset:0});if(error)throw error;
  if(!cloudReady||identity!==cloudEmail||epoch!==cloudAuthEpoch||scope!==selectedScope?.subsidiary_id)return;
- const next=Array.isArray(rows)?rows:[],changed=!sameJson(next,activityInbox)||activityInboxError;activityInbox=next;activityInboxError=false;if(changed&&document.getElementById('orbitMessagesList'))orbitMessages(orbitMessagesTab,true);const mc=document.getElementById('orbitMessageCount');if(mc){const n=next.filter(e=>e.message_subject&&e.unread).length;const old=Number(mc.textContent)||0;mc.textContent=n||'';if(n>old){mc.classList.remove('orbit-message-pulse');void mc.offsetWidth;mc.classList.add('orbit-message-pulse')}}
+ const next=Array.isArray(rows)?rows:[],changed=!sameJson(next,activityInbox)||activityInboxError;activityInbox=next;activityInboxError=false;if(changed&&document.getElementById('orbitMessagesList'))orbitMessages(orbitMessagesTab,true);const mc=document.getElementById('orbitMessageCount');if(mc){const n=next.filter(e=>e.unread).length;const old=Number(mc.textContent)||0;mc.textContent=n||'';if(n>old){mc.classList.remove('orbit-message-pulse');void mc.offsetWidth;mc.classList.add('orbit-message-pulse')}}
  if(changed&&state.view==='pulse'&&!document.querySelector('.dragging'))render(true);
  if(changed)document.querySelector('.orbit-activity-timeline')?._refreshActivityTimeline?.();
  }catch(err){if(cloudReady&&identity===cloudEmail&&epoch===cloudAuthEpoch){const changed=!activityInboxError;activityInboxError=true;if(changed&&state.view==='pulse'&&!document.querySelector('.dragging'))render(true)}console.warn('Activity updates unavailable',err)}
@@ -1047,14 +1048,14 @@ function activityTimelineInit(a,form){
   if(!request||request.body!==body||request.type!==type)request={body,type,id:crypto.randomUUID()};
   sending=true;send.disabled=true;input.disabled=true;kind.disabled=true;status.textContent='Sending…';
   try{const {data:sent,error}=await cloudActivityRpc('orbit_activity_update',{p_activity:a.id,p_kind:type,p_body:body,p_request:request.id});if(error||!sent)throw error||new Error('No confirmation received');
-   if(panel.isConnected){input.value='';request=null;status.textContent='Update sent and saved to the timeline.';await load()}await activityInboxRefresh(true);
+   if(panel.isConnected){input.value='';request=null;status.textContent='✓ Sent! Update saved to the timeline.';toast('✓ Sent!');communicationRefresh(true);await load()}await activityInboxRefresh(true);
   }catch(err){if(panel.isConnected)status.textContent='Update not confirmed. Retry to send safely. '+(err.message||'')}
   finally{sending=false;send.disabled=false;input.disabled=false;kind.disabled=false}
  };
 }
 async function activityAcknowledge(id,button){
  if(!cloudReady||button.disabled)return;button.disabled=true;
- try{const {error}=await cloudActivityRpc('orbit_activity_ack',{p_event:id});if(error)throw error;await activityInboxRefresh(true);document.querySelector('.orbit-activity-timeline')?._refreshActivityTimeline?.();communicationRefresh(true);toast('Update acknowledged; history retained')}
+ try{const {error}=await cloudActivityRpc('orbit_activity_ack',{p_event:id});if(error)throw error;await activityInboxRefresh(true);document.querySelector('.orbit-activity-timeline')?._refreshActivityTimeline?.();communicationRefresh(true);toast('✓ Acknowledged!')}
  catch(err){toast('Could not acknowledge update: '+(err.message||'Please retry'))}
  finally{button.disabled=false}
 }
@@ -1073,8 +1074,8 @@ async function activityMessageCompose(id,parent=null){
  const recipients=fd.getAll('recipient').map(String).sort(),body=String(fd.get('body')||'').trim(),subject=String(fd.get('subject'));
  if(!recipients.length||!body){toast('Choose a recipient and enter a message');return}
  const sig=JSON.stringify([recipients,body,subject]);if(sig!==signature){signature=sig;request=crypto.randomUUID()}
- const form=document.getElementById('activeForm'),btn=form?.querySelector('button[type=submit]');if(btn)btn.disabled=true;
- try{const result=await cloudActivityRpc('orbit_activity_message_v1',{p_activity:id,p_subject:subject,p_body:body,p_recipients:recipients,p_request:request,p_reply_to:parent});if(result.error)throw result.error;if(scope!==selectedScope?.subsidiary_id||epoch!==cloudAuthEpoch)return;if(form?.isConnected)closeModal();toast('Message sent');communicationRefresh(true);await activityInboxRefresh(true)}catch(err){toast('Message not confirmed: '+(err.message||'Please retry'))}finally{if(btn)btn.disabled=false}
+ const form=document.getElementById('activeForm'),btn=form?.querySelector('button[type=submit]');if(btn){btn.disabled=true;btn.textContent='Sending…';btn.classList.add('orbit-communication-sending')}
+ try{const result=await cloudActivityRpc('orbit_activity_message_v1',{p_activity:id,p_subject:subject,p_body:body,p_recipients:recipients,p_request:request,p_reply_to:parent});if(result.error)throw result.error;if(result.data!==request)throw Error('Message receipt not confirmed');if(scope!==selectedScope?.subsidiary_id||epoch!==cloudAuthEpoch)return;if(form?.isConnected)closeModal();toast('✓ Sent!');communicationRefresh(true);await activityInboxRefresh(true)}catch(err){toast('Message not confirmed: '+(err.message||'Please retry'))}finally{if(btn){btn.disabled=false;btn.textContent='Send message';btn.classList.remove('orbit-communication-sending')}}
  });
  const btn=document.querySelector('#activeForm button[type=submit]');if(btn)btn.textContent='Send message';
  }catch(err){toast('Could not load recipients: '+(err.message||'Please retry'))}
@@ -1742,7 +1743,7 @@ function cloudBadge(){
   const fw=document.querySelector('.orbit-app-switch a[href*="foreward"]');if(fw){fw.href=window.ORBIT_APP_NAV.foreward(selectedScope?.subsidiary_id,['ceo','coo'].includes(selectedScope?.executive_role));fw.hidden=!scopeDirectory.some(x=>x.persona==='admin'&&['ceo','coo'].includes(x.executive_role));}
 
   orbitSetChromeMarkup('orbitCloudTopStatus','<span class="dot" style="--dot:'+(cloudStatus==='Cloud saved'?'#26A99B':'#E8954F')+'"></span><span>'+html(cloudStatus)+'</span>');
-  orbitSetChromeMarkup('orbitCloudTools','<div class="orbit-account-info"><span class="orbit-cloud-email" title="'+e+'">'+e+'</span></div><div class="orbit-account-actions"><button type="button" class="btn mini" data-action="messages-open">My Messages <span id="orbitMessageCount" aria-live="polite">'+(activityInbox.filter(e=>e.message_subject&&e.unread).length||'')+'</span></button>'+(cloudIsAdmin?'<a class="btn mini" href="./admin.html">⚙ Settings</a>':'')+(cloudRetryAfter>Date.now()?'<button type="button" class="btn mini" id="orbitRetrySync">Retry sync</button>':'')+(cloudConflictDrafts().length?'<button type="button" class="btn mini" id="orbitExportConflicts">Export conflict drafts</button>':'')+'<button type="button" class="btn mini" id="orbitSignOut">Sign out</button></div>');
+  orbitSetChromeMarkup('orbitCloudTools','<div class="orbit-account-info"><span class="orbit-cloud-email" title="'+e+'">'+e+'</span></div><div class="orbit-account-actions"><button type="button" class="btn mini" data-action="messages-open">My Messages <span id="orbitMessageCount" aria-live="polite">'+(activityInbox.filter(e=>e.unread).length||'')+'</span></button>'+(cloudIsAdmin?'<a class="btn mini" href="./admin.html">⚙ Settings</a>':'')+(cloudRetryAfter>Date.now()?'<button type="button" class="btn mini" id="orbitRetrySync">Retry sync</button>':'')+(cloudConflictDrafts().length?'<button type="button" class="btn mini" id="orbitExportConflicts">Export conflict drafts</button>':'')+'<button type="button" class="btn mini" id="orbitSignOut">Sign out</button></div>');
   const memberPick=document.getElementById('activeMember');
   if(memberPick){memberPick.disabled=false;memberPick.title='View team activities without changing your signed-in identity';}
 }
@@ -1935,7 +1936,7 @@ async function cloudRefreshMetadata(){
 }
 async function cloudRefresh(){
   if(!cloudReady||document.hidden||Date.now()<cloudRefreshAfter)return;
-  activityInboxRefresh();
+  activityInboxRefresh();communicationRefresh();
   if(cloudRefreshing||cloudWriting||document.getElementById('activeForm')||document.querySelector('.dragging'))return;
   cloudRefreshing=true;const epoch=cloudAuthEpoch;try{
   if(!await cloudEnsureSession()||!cloudReady||cloudWriting||epoch!==cloudAuthEpoch)return;
@@ -2052,7 +2053,7 @@ document.getElementById('orbitWorkspaceSelector').addEventListener('change',e=>{
 document.addEventListener('click',e=>{const el=e.target.closest('[data-scope-panel],#orbitOpenAgenda');if(el&&(scoped()||el.dataset.scopePanel==='privateFiles')){e.preventDefault();e.stopImmediatePropagation();openScopedPanel(el.dataset.scopePanel||'meetingAgenda')}} ,true);
 document.addEventListener('click',e=>{if(e.target.closest('[data-scope-unavailable]')){e.preventDefault();orbitActionAlert('This module is not yet available for this subsidiary.')}});
 data=load();render();
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cloudReady){if(orbitEditLease&&document.getElementById('activeForm')?.dataset.orbitEditActivity===orbitEditLease.id)orbitEditRenew(orbitEditLease);cloudRefresh()}});window.addEventListener('online',()=>{if(cloudReady){cloudRefreshAfter=0;cloudSessionRetryAfter=0;cloudRefresh()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cloudReady){if(orbitEditLease&&document.getElementById('activeForm')?.dataset.orbitEditActivity===orbitEditLease.id)orbitEditRenew(orbitEditLease);activityInboxRefresh(true);communicationRefresh(true);cloudRefresh()}});window.addEventListener('online',()=>{if(cloudReady){cloudRefreshAfter=0;cloudSessionRetryAfter=0;cloudRefresh()}});
 window.addEventListener('pageshow',e=>{if(e.persisted){document.body.classList.remove('orbit-ready');location.reload()}});
 cloudBoot();
 })();
