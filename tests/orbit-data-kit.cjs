@@ -1,0 +1,13 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const file=fs.readFileSync(path.join(__dirname,'..','orbit-data-kit.js'),'utf8');
+const window={};new Function('window',file.replace('global.ORBIT_DATA_KIT=Object.freeze({mount});','global.ORBIT_DATA_KIT=Object.freeze({mount,csv,toCsv,normalDate});'))(window);
+const {csv,toCsv,normalDate}=window.ORBIT_DATA_KIT;
+assert.deepEqual(csv('id,title\r\n1,"A,B"\r\n'),[['id','title'],['1','A,B']]);
+assert.equal(csv('id,title\n1,"a""b"')[1][1],'a"b');
+assert.equal(csv('id,notes\n1,"a\nb"')[1][1],'a\nb');
+assert.ok(toCsv([['=1+1']]).includes("'=1+1"));
+assert.equal(normalDate('2026-12-26'),'2026-12-26');
+assert.equal(normalDate('46000'),'2025-12-09');
+assert.throws(()=>csv('id,title\n1,"unfinished'));
+console.log('PASS ORBIT Data Kit: 7 CSV/date validation checks');

@@ -10,9 +10,22 @@ begin
  if actor.persona<>'admin' then raise exception 'Active subsidiary administrator membership required' using errcode='42501'; end if;
  perform 1 from orbit_tenant_internal.super_admins s where s.email=actor.email for share;
  if not found or not orbit_tenant_internal.is_group_super_admin() then raise exception 'Group Super Admin required' using errcode='42501'; end if;
- if p_mode not in ('list','export','preview','execute') or p_mode is null then raise exception 'Invalid mode'; end if;
+ if p_mode not in ('list','export','preview','execute','release_checkpoint') or p_mode is null then raise exception 'Invalid mode'; end if;
  select status into strict st from orbit_tenant_internal.subsidiaries where id=p_subsidiary;
  mid:='m'||actor.member_slot;
+ v_source_kind:=case when st='legacy' then 'legacy' else 'scoped' end;
+ v_workspace_key:=case when st='legacy' then 'main' else p_subsidiary::text end;
+ if p_mode='release_checkpoint' then
+   if p_revision is null or p_confirmation is distinct from 'RELEASE PROTECTION' or jsonb_typeof(p_rows) is distinct from 'array' or jsonb_array_length(p_rows)<>1 or jsonb_typeof(p_rows->0) is distinct from 'number' then raise exception 'Explicit checkpoint selection and confirmation required'; end if;
+   n:=(p_rows->>0)::bigint;
+   select * into strict w from orbit_tenant_internal.lock_activity_workspace(p_subsidiary);
+   if w.revision is distinct from p_revision or n>=w.revision then raise exception 'Refresh; only older checkpoints may be released'; end if;
+   if not exists(select 1 from orbit_tenant_internal.audit a where a.action='recovery_export' and a.actor_auth_uid=auth.uid() and a.attributed_subsidiary_id=p_subsidiary and a.details->>'revision'=n::text) then raise exception 'Export this checkpoint before releasing protection'; end if;
+   update orbit_tenant_internal.unified_recovery_history h set protected=false where h.source_kind=v_source_kind and h.workspace_key=v_workspace_key and h.revision=n and h.protected;
+   if not found then raise exception 'Protected checkpoint not found'; end if;
+   perform orbit_tenant_internal.record_subsidiary_audit(actor.email,'admin_checkpoint_release',jsonb_build_object('subsidiary_id',p_subsidiary,'released_revision',n,'revision',w.revision));
+   return jsonb_build_object('subsidiary_id',p_subsidiary,'released_revision',n,'revision',w.revision);
+ end if;
  if p_mode in ('list','export') then
    snapshot:=orbit_tenant_internal.read_snapshot(p_subsidiary);
    select coalesce(jsonb_agg(orbit_core_adapter.activity_deep_identity(p_subsidiary,a) order by ord),'[]') into items from jsonb_array_elements(snapshot->'payload'->'activities') with ordinality t(a,ord);
@@ -23,7 +36,7 @@ begin
      if jsonb_array_length(items)<>jsonb_array_length(p_rows) then raise exception 'Invalid or duplicate export record ID'; end if;
      perform orbit_tenant_internal.record_subsidiary_audit(actor.email,'admin_activity_export',jsonb_build_object('subsidiary_id',p_subsidiary,'revision',p_revision,'ids',p_rows));
    end if;
-   return jsonb_build_object('subsidiary_id',p_subsidiary,'revision',snapshot->'revision','activities',items,'roster',roster,'actor_id',orbit_core_adapter.people_id(p_subsidiary,mid),'projects',coalesce(snapshot->'payload'->'projects','[]'),'customers',(select coalesce(jsonb_agg(jsonb_build_object('id',c->>'id','name',c->>'name')),'[]') from jsonb_array_elements(snapshot->'payload'->'customers') c));
+   return jsonb_build_object('subsidiary_id',p_subsidiary,'revision',snapshot->'revision','activities',items,'roster',roster,'actor_id',orbit_core_adapter.people_id(p_subsidiary,mid),'checkpoints',(select coalesce(jsonb_agg(jsonb_build_object('revision',h.revision,'saved_at',h.saved_at) order by h.revision desc),'[]') from orbit_tenant_internal.unified_recovery_history h where h.source_kind=v_source_kind and h.workspace_key=v_workspace_key and h.protected),'projects',coalesce(snapshot->'payload'->'projects','[]'),'customers',(select coalesce(jsonb_agg(jsonb_build_object('id',c->>'id','name',c->>'name')),'[]') from jsonb_array_elements(snapshot->'payload'->'customers') c));
  end if;
  if p_operation is null or p_operation not in ('import','update','delete','cancel') or p_request is null or p_revision is null or jsonb_typeof(p_rows) is distinct from 'array' or jsonb_array_length(p_rows) not between 1 and 100 or pg_column_size(p_rows)>750000 then raise exception 'Invalid batch: 1–100 rows and a current revision required'; end if;
  sig:=md5(jsonb_build_array(p_subsidiary,p_revision,p_operation,p_rows,p_request,auth.uid())::text);
