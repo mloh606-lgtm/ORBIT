@@ -124,9 +124,9 @@ function openModal(row){
   const value=form.elements.project.value;const p=value.startsWith("p:")?value.slice(2):null;
   const c=value.startsWith("c:")?value.slice(2):null;
   const o=Number(form.elements.owner.value)||null,n=form.elements.notes.value.slice(0,3000);
-  const {data,error}=await client.from("orbit_google_events").update({project_id:p,customer_id:c,owner_slot:o,internal_notes:n}).eq("id",row.id).select("id").single();
+  const {data,error}=await client.rpc("orbit_calendar_assignment_v1",{p_id:row.id,p_project_id:p,p_customer_id:c,p_owner_slot:o,p_internal_notes:n});
   if(error||!data){button.disabled=false;button.textContent="Save in ORBIT";return alert("Assignment could not be saved: "+(error?.message||"No permission"));}
-  Object.assign(row,{project_id:p,customer_id:c,owner_slot:o,internal_notes:n});wrap.remove();document.querySelectorAll("#main .og-agenda").forEach(el=>el.remove());renderOverlay();
+  await load();wrap.remove();document.querySelectorAll("#main .og-agenda").forEach(el=>el.remove());renderOverlay();
  });
 }
 async function load(){
@@ -136,7 +136,7 @@ async function load(){
  const page=async(build)=>{const rows=[];for(let offset=0;offset<100000;offset+=500){const {data,error}=await build().range(offset,offset+499);if(error)throw Error(error.message);rows.push(...(data||[]));if(!data||data.length<500)return rows;}throw Error("Calendar pagination safety limit reached");};
  refreshing=(async()=>{try{
   const [ev,pr]=await Promise.all([
-   page(()=>source.from("orbit_google_events").select("id,calendar_id,title,start_at,end_at,all_day,location,google_url,project_id,customer_id,owner_slot,internal_notes").eq("active",true).order("start_at").order("id")),
+   page(()=>source.from("orbit_google_events").select("id,calendar_id,title,start_at,end_at,all_day,location,google_url,project_id,customer_id,owner_people_id,internal_notes").eq("active",true).order("start_at").order("id")),
    page(()=>source.rpc("orbit_project_directory").order("name").order("id")).catch(()=>null)
   ]);
   if(source!==client)return false;
@@ -187,7 +187,7 @@ document.addEventListener("click",e=>{
  e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
  if(button.id==="og-sync")sync();
  else if(button.id==="og-reload")load();
- else openModal(meetings.find(r=>r.id===button.dataset.googleId));
+ else {const day=button.closest(".day[data-date]");if(day)day.click();openModal(meetings.find(r=>r.id===button.dataset.googleId));}
 },true);
 window.ORBIT_GOOGLE={
  connect(c,admin,customerProvider){client=c;isAdmin=admin;customers=customerProvider||(()=>[]);load();if(!observer){
