@@ -1114,7 +1114,7 @@ let orbitMessagesSerial=0,orbitMessagesTab='inbox',orbitMessagesBusy=false,orbit
 let inboxMessages={key:'',rows:[],at:0},inboxOwnMessages={key:'',rows:[],at:0},inboxRequests={key:'',rows:[],at:0,error:false,busy:false};
 const inboxScopeKey=()=>cloudReady?cloudAuthEpoch+':'+selectedScope?.subsidiary_id+':'+data.activeUserId:'';
 const inboxPersonalKey=()=>inboxScopeKey()+':'+data.activeUserId;
-const inboxTabs={inbox:'All',messages:'Messages',nudges:'Nudges',requests:'Requests',updates:'Activity updates',sent:'Sent'};
+const inboxTabs={inbox:'Inbox',messages:'Messages',conversations:'All conversations',nudges:'Nudges',requests:'Requests',updates:'Activity updates',sent:'Sent'};
 function inboxNudges(){const mine=data.activeUserId;return data.activities.filter(a=>pulseOpen(a)&&pulseEligible(a,mine)).flatMap(a=>(a.nudges||[]).filter(n=>n.to===mine&&pulseVisible(n)).map(n=>({a,n})))}
 function inboxBadge(){
  const key=inboxScopeKey();if(!key)return {unread:0,pending:0};
@@ -1159,18 +1159,18 @@ function inboxPaint(){
  const person=orbitMessagesPerson||data.activeUserId,personal=person===data.activeUserId,key=inboxScopeKey()+':'+person;
  const messages=inboxMessages.key===key?inboxMessages.rows:[],requests=inboxRequests.key===inboxScopeKey()?inboxRequests.rows:[];
  const rows=inboxRows(messages,activityInbox,inboxNudges(),requests,pulseSentNudgeRows(cloudBase,data.activeUserId),personal);
- const tab=orbitMessagesTab,available=personal?Object.keys(inboxTabs):['messages','sent'];
+ const tab=orbitMessagesTab,available=personal?Object.keys(inboxTabs):['messages','conversations','sent'];
  shell.querySelector('[data-inbox-tabs]').innerHTML=available.map(t=>{const count=rows.filter(r=>!r.sent&&r.unread&&(t==='inbox'||r.kind===t)).length+(personal&&['inbox','requests'].includes(t)?requests.filter(r=>r.status==='In-tray').length:0);return '<button type="button" class="btn mini '+(tab===t?'primary':'')+'" data-action="messages-tab" data-tab="'+t+'" aria-pressed="'+(tab===t)+'">'+inboxTabs[t]+(count?' <span class="orbit-inbox-tab-count">'+count+'</span>':'')+'</button>'}).join('');
  const visible=rows.filter(r=>tab==='sent'?r.sent:tab==='inbox'?!r.sent:r.kind===tab&&!r.sent);
  const status=shell.querySelector('[data-inbox-status]');status.textContent=(orbitMessagesBusy?'Refreshing…':inboxMessages.key!==key?'Messages unavailable. Refresh to retry.':'')+(personal&&inboxRequests.busy?' Loading requests…':personal&&inboxRequests.error?' Requests unavailable.':'');
  shell.querySelector('[data-inbox-workflow]').hidden=!(personal&&['inbox','requests'].includes(tab));
- shell.querySelector('#orbitMessagesList').innerHTML=visible.map(r=>'<article class="orbit-inbox-item'+(r.unread?' is-unread':'')+'">'+r.body+'</article>').join('')||'<p class="orbit-inbox-empty">'+(orbitMessagesBusy?'Loading…':'No items in this view.')+'</p>';
+ const grouped=orbitConversationGroups(messages).filter(g=>tab==='conversations'||(tab==='sent'?g.some(e=>e.sent):g.some(e=>!e.sent))); const messageMarkup=['inbox','messages','sent','conversations'].includes(tab)?grouped.map(g=>orbitConversationCard(g)).join(''):''; shell.querySelector('#orbitMessagesList').innerHTML=(messageMarkup+(tab==='conversations'?'':visible.filter(r=>r.kind!=='messages').map(r=>'<article class="orbit-inbox-item'+(r.unread?' is-unread':'')+'">'+r.body+'</article>').join('')))||'<p class="orbit-inbox-empty">'+(orbitMessagesBusy?'Loading…':'No items in this view.')+'</p>';
 }
 async function orbitMessages(tab='inbox',refresh=false,person=null){
  if(!cloudReady||!inboxScopeKey()){toast('Sign in to open Inbox');return}
  if(refresh)person=orbitMessagesPerson;else orbitMessagesPerson=person;
  const viewer=person||data.activeUserId,personal=viewer===data.activeUserId,key=inboxScopeKey()+':'+viewer;if(personal&&inboxOwnMessages.key===key)inboxMessages=inboxOwnMessages;
- if(!Object.hasOwn(inboxTabs,tab))tab='inbox';if(!personal&&!['messages','sent'].includes(tab))tab='messages';
+ if(!Object.hasOwn(inboxTabs,tab))tab='inbox';if(!personal&&!['messages','conversations','sent'].includes(tab))tab='messages';
  if(refresh&&(!document.getElementById('orbitInboxShell')||orbitMessagesBusy))return;
  orbitMessagesTab=tab;
  const scope=inboxScopeKey();
@@ -1201,14 +1201,26 @@ function workspaceMessagePending(person=pulsePerson()){
  const pid=roster?.people_id;
  return communicationCache.rows.filter(e=>e.sent&&(e.receipts||[]).some(r=>!r.acknowledged_at&&(pid?r.people_id===pid:r.name===member(person).name))).length;
 }
+function orbitConversationGroups(rows){
+ const groups=new Map(),seen=new Set();
+ for(const e of rows){if(e.id&&seen.has(e.id))continue;if(e.id)seen.add(e.id);
+ const people=[...new Set([e.actor_name,...(e.receipts||[]).map(r=>r.name)].filter(Boolean))].sort();
+ const key=JSON.stringify([e.activity_id||e.id,people]);
+ if(!groups.has(key))groups.set(key,[]);groups.get(key).push(e)}
+ return [...groups.values()].map(g=>g.sort((a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0))).sort((a,b)=>Number(b.some(e=>e.unread))-Number(a.some(e=>e.unread))||(Date.parse(b[0].created_at)||0)-(Date.parse(a[0].created_at)||0));
+}
+function orbitConversationCard(g,preview=false){
+ const e=g[0],a=data.activities.find(x=>x.id===e.activity_id),unread=g.filter(x=>x.unread).length;
+ return '<details class="orbit-conversation" style="border:1px solid #ddd9e8;border-radius:12px;padding:10px;margin:8px 0"><summary style="cursor:pointer;overflow-wrap:anywhere"><strong>'+html(a?.title||e.message_subject||'Conversation')+'</strong> · '+g.length+' message'+(g.length===1?'':'s')+(unread?' · <strong style="color:#6852c7">'+unread+' unread</strong>':'')+'<div class="micro">'+html(e.actor_name)+' · '+html(activityTime(e.created_at))+'</div><div style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+html(e.body||'')+'</div></summary>'+ (preview?messageCard(e)+'<button type="button" class="btn mini" data-action="workspace-messages">Full conversations</button>':g.slice().reverse().map(messageCard).join(''))+'</details>';
+}
 function messageCard(e){
  const a=data.activities.find(x=>x.id===e.activity_id);
  return '<div class="pulse-nudge" style="margin:8px 0"><div class="micro" style="color:#6852c7;font-weight:700">MESSAGE · '+html(e.message_subject||'General')+(e.unread?' · NEW':'')+'</div><b>'+html(e.actor_name)+' → '+html((e.receipts||[]).map(r=>r.name).join(', '))+'</b><p class="orbit-update-body" style="font-size:14px;font-weight:500;margin:10px 0">'+orbitLinkText(e.body||'')+'</p><div class="micro">Regarding activity: '+html(a?.title||e.activity_id)+'</div><div class="micro">'+html(activityTime(e.created_at))+' · '+(e.sent?'Sent':'Received')+' · '+(e.receipts||[]).map(r=>html(r.name)+': '+(r.acknowledged_at?'Acknowledged':'Pending')).join(' · ')+'</div><div class="pulse-actions">'+(a&&activityParticipant(a)?'<button type="button" class="btn primary mini" data-action="activity-reply" data-id="'+html(a.id)+'" data-event="'+html(e.id)+'">Reply</button>':'')+(e.unread?'<button type="button" class="btn mini" data-action="activity-ack" data-id="'+html(e.id)+'">Acknowledge</button>':'')+(a?'<button type="button" class="btn mini" data-action="edit-activity" data-id="'+html(a.id)+'">View activity</button>':'')+'</div></div>';
 }
-function workspaceMessagesOpen(){orbitMessages('messages',false,pulsePerson())}
+function workspaceMessagesOpen(){orbitMessages('conversations',false,pulsePerson())}
 function communicationPanel(){
  const key=cloudAuthEpoch+':'+selectedScope?.subsidiary_id+':'+pulsePerson(),cache=communicationCache.key===key?communicationCache:null;
- return '<section class="pulse-panel" id="sharedCommunications"><div class="pulse-sectionhead"><h3>Messages · '+(workspaceMessagePending()??'…')+' pending</h3><button type="button" class="btn mini" data-action="workspace-messages">View messages</button></div>'+(!cache||cache.error?'<p class="pulse-hint">Messages unavailable or loading.</p>':cache.rows.map(messageCard).join('')||'<p class="pulse-hint">No shared messages yet.</p>')+'</section>';
+ return '<section class="pulse-panel" id="sharedCommunications"><div class="pulse-sectionhead"><h3>Messages · '+(workspaceMessagePending()??'…')+(pulsePerson()===data.activeUserId?' unread':' awaiting acknowledgement')+'</h3><button type="button" class="btn mini" data-action="workspace-messages">View messages</button></div>'+(!cache||cache.error?'<p class="pulse-hint">Messages unavailable or loading.</p>':orbitConversationGroups(cache.rows.filter(e=>pulsePerson()!==data.activeUserId||!e.sent||e.unread)).slice(0,3).map(g=>orbitConversationCard(g,true)).join('')||'<p class="pulse-hint">No shared messages yet.</p>')+'</section>';
 }
 let activityInboxLast=0;
 async function activityInboxRefresh(force=false){
