@@ -1207,10 +1207,13 @@ function orbitConversationGroups(rows){
  const people=[...new Set([e.actor_name,...(e.receipts||[]).map(r=>r.name)].filter(Boolean))].sort();
  const key=JSON.stringify([e.activity_id||e.id,people]);
  if(!groups.has(key))groups.set(key,[]);groups.get(key).push(e)}
- return [...groups.values()].map(g=>g.sort((a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0))).sort((a,b)=>Number(b.some(e=>e.unread))-Number(a.some(e=>e.unread))||(Date.parse(b[0].created_at)||0)-(Date.parse(a[0].created_at)||0));
+ return [...groups.values()].map(g=>g.sort((a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0))).sort((a,b)=>(Date.parse(b[0].created_at)||0)-(Date.parse(a[0].created_at)||0));
 }
 function orbitConversationCard(g,preview=false){
  const e=g[0],a=data.activities.find(x=>x.id===e.activity_id),unread=g.filter(x=>x.unread).length;
+ const waiting=g.some(x=>x.sent&&(x.receipts||[]).some(r=>!r.acknowledged_at));
+ const status=unread?'Unread · Acknowledge required':e.sent?(waiting?'Sent · Awaiting acknowledgement':(e.receipts||[]).length?'Sent · Acknowledged':'Sent'):'Received · Acknowledged';
+ if(preview)return '<div class="orbit-conversation" style="border-bottom:1px solid #e5e1ed;padding:10px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>'+html(e.actor_name)+'</strong><span class="micro" style="font-weight:700;color:'+(unread?'#6852c7':waiting?'#925300':'inherit')+'">'+html(status)+'</span></div><div class="micro">'+html(a?.title||e.message_subject||'Conversation')+'</div><div style="font-size:13px;overflow-wrap:anywhere">'+html(e.body||'')+'</div><div class="micro">'+html(activityTime(e.created_at))+' · '+g.length+' messages</div><div class="pulse-actions">'+(unread?'<button type="button" class="btn mini primary" data-action="activity-ack" data-id="'+html(g.find(x=>x.unread).id)+'">Acknowledge</button>':'')+(a&&activityParticipant(a)?'<button type="button" class="btn mini" data-action="activity-reply" data-id="'+html(a.id)+'" data-event="'+html(e.id)+'">Reply</button>':'')+'<button type="button" class="btn mini" data-action="workspace-messages">View conversations</button></div></div>';
  return '<details class="orbit-conversation" style="border:1px solid #ddd9e8;border-radius:12px;padding:10px;margin:8px 0"><summary style="cursor:pointer;overflow-wrap:anywhere"><strong>'+html(a?.title||e.message_subject||'Conversation')+'</strong> · '+g.length+' message'+(g.length===1?'':'s')+(unread?' · <strong style="color:#6852c7">'+unread+' unread</strong>':'')+'<div class="micro">'+html(e.actor_name)+' · '+html(activityTime(e.created_at))+'</div><div style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+html(e.body||'')+'</div></summary>'+ (preview?messageCard(e)+'<button type="button" class="btn mini" data-action="workspace-messages">Full conversations</button>':g.slice().reverse().map(messageCard).join(''))+'</details>';
 }
 function messageCard(e){
@@ -1220,7 +1223,7 @@ function messageCard(e){
 function workspaceMessagesOpen(){orbitMessages('conversations',false,pulsePerson())}
 function communicationPanel(){
  const key=cloudAuthEpoch+':'+selectedScope?.subsidiary_id+':'+pulsePerson(),cache=communicationCache.key===key?communicationCache:null;
- return '<section class="pulse-panel" id="sharedCommunications"><div class="pulse-sectionhead"><h3>Messages · '+(workspaceMessagePending()??'…')+(pulsePerson()===data.activeUserId?' unread':' awaiting acknowledgement')+'</h3><button type="button" class="btn mini" data-action="workspace-messages">View messages</button></div>'+(!cache||cache.error?'<p class="pulse-hint">Messages unavailable or loading.</p>':orbitConversationGroups(cache.rows.filter(e=>pulsePerson()!==data.activeUserId||!e.sent||e.unread)).slice(0,3).map(g=>orbitConversationCard(g,true)).join('')||'<p class="pulse-hint">No shared messages yet.</p>')+'</section>';
+ return '<section class="pulse-panel" id="sharedCommunications"><div class="pulse-sectionhead"><h3>Messages · '+(workspaceMessagePending()??'…')+(pulsePerson()===data.activeUserId?' unread':' awaiting acknowledgement')+'</h3><button type="button" class="btn mini" data-action="workspace-messages">View messages</button></div>'+(!cache||cache.error?'<p class="pulse-hint">Messages unavailable or loading.</p>':orbitConversationGroups(cache.rows).slice(0,3).map(g=>orbitConversationCard(g,true)).join('')||'<p class="pulse-hint">No shared messages yet.</p>')+'</section>';
 }
 let activityInboxLast=0;
 async function activityInboxRefresh(force=false){
