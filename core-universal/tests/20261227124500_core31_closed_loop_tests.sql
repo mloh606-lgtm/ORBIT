@@ -1,0 +1,50 @@
+BEGIN;
+DO $test$
+DECLARE a jsonb:='{"id":"synthetic-test","stage":"In progress","status":"In progress","createdBy":"m2","ownerId":"m1","assignedBy":"m3"}'; b jsonb; c jsonb; d jsonb; e jsonb; x jsonb; evt jsonb; n int:=0; sid uuid; slot text;
+BEGIN
+evt:=jsonb_build_object('id','event-1','by','m1','to','m2','at',clock_timestamp(),'note','Test only','seen',false);
+b:=a||jsonb_build_object('stage','Done','status','Done','completion',evt,'completionHistory',jsonb_build_array(evt));
+PERFORM orbit_tenant_internal.validate_completion_actor(a,b,'m1');PERFORM orbit_tenant_internal.validate_completion_ack(a,b,'m1');n:=n+1;
+BEGIN PERFORM orbit_tenant_internal.validate_completion_actor(a,b,'m3'); RAISE EXCEPTION 'test 2 unexpectedly allowed'; EXCEPTION WHEN insufficient_privilege THEN n:=n+1; END;
+c:=jsonb_set(b,'{completion,closure}',jsonb_build_object('by','m2','at',clock_timestamp()));
+PERFORM orbit_tenant_internal.validate_completion_ack(b,c,'m2');n:=n+1;
+BEGIN PERFORM orbit_tenant_internal.validate_completion_ack(b,c,'m3');RAISE EXCEPTION 'test 4 unexpectedly allowed';EXCEPTION WHEN insufficient_privilege THEN n:=n+1;END;
+BEGIN PERFORM orbit_tenant_internal.validate_completion_ack(c,b,'m2');RAISE EXCEPTION 'test 5 unexpectedly allowed';EXCEPTION WHEN insufficient_privilege THEN n:=n+1;END;
+BEGIN PERFORM orbit_tenant_internal.validate_completion_ack(c,jsonb_set(c,'{completion,closure,at}',to_jsonb(clock_timestamp()+interval '1 second')),'m2');RAISE EXCEPTION 'test 6 unexpectedly allowed';EXCEPTION WHEN insufficient_privilege THEN n:=n+1;END;
+BEGIN PERFORM orbit_tenant_internal.validate_completion_actor(a,c,'m1');RAISE EXCEPTION 'test 7 unexpectedly allowed';EXCEPTION WHEN insufficient_privilege THEN n:=n+1;END;
+d:=c||jsonb_build_object('stage','In progress','status','In progress','reopenHistory',jsonb_build_array(jsonb_build_object('id','reopen1','by','m2','at',clock_timestamp(),'stage','In progress','reason','Further evidence required','completionId','event-1','priorCompletion',c->'completion')));
+PERFORM orbit_tenant_internal.validate_completion_actor(c,d,'m2');PERFORM orbit_tenant_internal.validate_completion_ack(c,d,'m2');PERFORM orbit_tenant_internal.validate_completion_history_prefix(c,d);n:=n+1;
+BEGIN PERFORM orbit_tenant_internal.validate_completion_actor(c,d,'m1');RAISE EXCEPTION 'test 9 unexpectedly allowed';EXCEPTION WHEN insufficient_privilege THEN n:=n+1;END;
+BEGIN PERFORM orbit_tenant_internal.validate_completion_actor(c,jsonb_set(d,'{reopenHistory,0,reason}','""'),'m2');RAISE EXCEPTION 'test 10 unexpectedly allowed';EXCEPTION WHEN insufficient_privilege THEN n:=n+1;END;
+BEGIN PERFORM orbit_tenant_internal.validate_completion_actor(c,d#-'{reopenHistory,0,priorCompletion}','m2');RAISE EXCEPTION 'test 11 unexpectedly allowed';EXCEPTION WHEN insufficient_privilege THEN n:=n+1;END;
+evt:=evt||'{"id":"event-2"}';e:=d||jsonb_build_object('stage','Done','status','Done','completion',evt,'completionHistory',d->'completionHistory'||jsonb_build_array(evt));
+PERFORM orbit_tenant_internal.validate_completion_actor(d,e,'m1');PERFORM orbit_tenant_internal.validate_completion_ack(d,e,'m1');PERFORM orbit_tenant_internal.validate_completion_history_prefix(d,e);n:=n+1;
+BEGIN PERFORM orbit_tenant_internal.validate_completion_actor(d,e||jsonb_build_object('completion',b->'completion','completionHistory',d->'completionHistory'||jsonb_build_array(b->'completion')),'m1');RAISE EXCEPTION 'test 13 unexpectedly allowed';EXCEPTION WHEN insufficient_privilege THEN n:=n+1;END;
+BEGIN PERFORM orbit_tenant_internal.validate_completion_actor(b,b||jsonb_build_object('completionHistory','[]'::jsonb),'m1');RAISE EXCEPTION 'test 14 unexpectedly allowed';EXCEPTION WHEN insufficient_privilege THEN n:=n+1;END;
+SELECT m.subsidiary_id,'m'||m.member_slot INTO sid,slot FROM orbit_tenant_internal.memberships m JOIN orbit_tenant_internal.identities i USING(email) WHERE m.active AND i.people_id IS NOT NULL ORDER BY m.subsidiary_id,m.member_slot LIMIT 1;
+x:=jsonb_build_object('id','test','by',slot,'to',slot,'closure',jsonb_build_object('by',slot,'at',clock_timestamp()),'priorCompletion',jsonb_build_object('id','prior','by',slot,'to',slot,'closure',jsonb_build_object('by',slot,'at',clock_timestamp())));
+IF orbit_core_adapter.map_legacy_event(sid,orbit_core_adapter.map_event(sid,x,ARRAY['by','to']),ARRAY['by','to']) IS DISTINCT FROM x THEN RAISE EXCEPTION 'Identity round trip mismatch';END IF;n:=n+1;
+IF n<>15 THEN RAISE EXCEPTION 'Unexpected test count %',n; END IF;
+END $test$;
+DO $test$
+DECLARE sid uuid; creator_email text:='core31-test-creator-'||gen_random_uuid()::text||'@invalid.example'; owner_email text:='core31-test-owner-'||gen_random_uuid()::text||'@invalid.example'; cp uuid:=gen_random_uuid(); op uuid:=gen_random_uuid(); cs int; os int; aid text:='core31-test-'||gen_random_uuid(); a jsonb; b jsonb; c jsonb; e jsonb; ev jsonb; 
+BEGIN
+ SELECT id INTO STRICT sid FROM orbit_tenant_internal.subsidiaries WHERE status='legacy';
+ SELECT coalesce(max(member_slot),0)+1 INTO cs FROM orbit_tenant_internal.memberships WHERE subsidiary_id=sid; os:=cs+1;
+ INSERT INTO orbit_tenant_internal.identities(email,display_name,people_id) VALUES(creator_email,'Synthetic closure creator',cp),(owner_email,'Synthetic closure owner',op);
+ INSERT INTO orbit_tenant_internal.memberships(subsidiary_id,email,persona,active,member_slot,people_id) VALUES(sid,creator_email,'member',true,cs,cp),(sid,owner_email,'member',true,os,op);
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('email',creator_email,'role','authenticated')::text,true);
+ e:=jsonb_build_object('id',gen_random_uuid(),'by','m'||os,'to','m'||cs,'at',clock_timestamp(),'seen',false);
+ a:=jsonb_build_object('id',aid,'stage','Done','status','Done','createdBy','m'||cs,'ownerId','m'||os,'completion',e,'completionHistory',jsonb_build_array(e));
+ b:=jsonb_set(a,'{completion,closure}',jsonb_build_object('by','m'||cs,'at',clock_timestamp()));
+ PERFORM orbit_activity_internal.capture_universal(sid,jsonb_build_object('activities',jsonb_build_array(a)),jsonb_build_object('activities',jsonb_build_array(b)));
+ IF NOT EXISTS(SELECT 1 FROM orbit_activity_internal.events x JOIN orbit_activity_internal.receipts r ON r.event_id=x.id WHERE x.subsidiary_id=sid AND x.activity_id=aid AND x.source_key='closure:'||(e->>'id') AND x.actor_people_id=cp AND r.recipient_people_id=op) THEN RAISE EXCEPTION 'Closure event/receipt missing';END IF;
+ ev:=jsonb_build_object('id',gen_random_uuid(),'by','m'||cs,'at',clock_timestamp(),'stage','In progress','reason','Synthetic further work','completionId',e->>'id','priorCompletion',b->'completion');
+ c:=b||jsonb_build_object('stage','In progress','status','In progress','reopenHistory',jsonb_build_array(ev));
+ PERFORM orbit_activity_internal.capture_universal(sid,jsonb_build_object('activities',jsonb_build_array(b)),jsonb_build_object('activities',jsonb_build_array(c)));
+ IF NOT EXISTS(SELECT 1 FROM orbit_activity_internal.events x JOIN orbit_activity_internal.receipts r ON r.event_id=x.id WHERE x.subsidiary_id=sid AND x.activity_id=aid AND x.source_key='reopen:'||(ev->>'id') AND x.actor_people_id=cp AND x.body='Synthetic further work' AND x.message_subject='Decision needed' AND r.recipient_people_id=op AND r.acknowledged_at IS NULL) THEN RAISE EXCEPTION 'Reopen conversation/receipt missing';END IF;
+ IF EXISTS(SELECT 1 FROM orbit_activity_internal.events WHERE activity_id=aid AND subsidiary_id<>sid) THEN RAISE EXCEPTION 'Cross-subsidiary event leak';END IF;
+ PERFORM orbit_activity_internal.capture_universal(sid,jsonb_build_object('activities',jsonb_build_array(b)),jsonb_build_object('activities',jsonb_build_array(c)));
+ IF (SELECT count(*) FROM orbit_activity_internal.events WHERE activity_id=aid AND subsidiary_id=sid)<>2 THEN RAISE EXCEPTION 'Duplicate event emitted'; END IF;
+END $test$;
+ROLLBACK;
