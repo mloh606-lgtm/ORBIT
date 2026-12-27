@@ -629,7 +629,7 @@ function peopleFiltered(rows,q,sid){return rows.filter(p=>(!sid||(p.memberships|
 function peopleEl(tag,cls,value){const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n}
 function peopleAction(label,fn,cls='people-action'){const b=peopleEl('button',cls,label);b.type='button';b.onclick=fn;return b}
 function peopleAvatar(p){return peopleEl('span','people-avatar',peopleName(p).split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase())}
-function peopleMembershipLabel(m){return !m?'—':!m.active?'Inactive':m.employment_status==='departed'?'Departed · '+peopleRole(m):peopleRole(m)}
+function peopleMembershipLabel(m){return !m||!m.active?'Not assigned':m.employment_status==='departed'?'Departed · '+peopleRole(m):peopleRole(m)}
 function openPeopleDetail(p,focusSid=''){
  if(!scope?.superAdmin||!peopleRows.some(x=>x.people_id===p.people_id))return;
  const d=$('peopleDetail'),host=$('peopleDetailBody');host.replaceChildren();
@@ -638,7 +638,7 @@ function openPeopleDetail(p,focusSid=''){
  const facts=peopleEl('dl','r3-detail-facts');for(const [label,value] of [['Display name',p.display_name],['Mobile',p.mobile_number],['Login',p.login_exists?'Registered':'Not registered'],['People ID',p.people_id]]){facts.append(peopleEl('dt','',label),peopleEl('dd','',value||'—'))}host.append(facts);
  const primary=peopleEl('div','r3-detail-actions');primary.append(peopleAction('Edit profile',()=>{d.close();editPeople(p)}),peopleAction('Assign subsidiary',()=>{d.close();assignPerson(p)},'primary'));host.append(primary,peopleEl('h3','','Subsidiary memberships'));
  const memberships=p.memberships||[];if(!memberships.length)host.append(peopleEl('p','muted','Not assigned to a subsidiary.'));
- for(const m of memberships){const section=peopleEl('section','r3-detail-membership');if(m.subsidiary_id===focusSid)section.dataset.focus='true';const heading=peopleEl('div','r3-section-head');const pill=peopleEl('span',m.active?'people-state active':'people-state',m.active?'Active':'Inactive');heading.append(peopleEl('strong','',m.subsidiary),pill);section.append(heading,peopleEl('p','r3-member-role',peopleRole(m)));
+ for(const m of memberships){const section=peopleEl('section','r3-detail-membership');if(m.subsidiary_id===focusSid)section.dataset.focus='true';const heading=peopleEl('div','r3-section-head');const pill=peopleEl('span',m.active?'people-state active':'people-state',m.active?'Active':'Not assigned');heading.append(peopleEl('strong','',m.subsidiary),pill);section.append(heading,peopleEl('p','r3-member-role',peopleRole(m)));
  const meta=[m.designation,m.department,m.primary_subsidiary?'Primary subsidiary':null,m.employment_status?.replaceAll('_',' '),m.employment_start?'Since '+m.employment_start:null,m.manager_id?'Manager: '+(peopleRows.find(x=>x.people_id===m.manager_id)?peopleName(peopleRows.find(x=>x.people_id===m.manager_id)):m.manager_id):null].filter(Boolean);
  if(meta.length)section.append(peopleEl('p','muted small',meta.join(' · ')));
  if(m.employment_status==='departed'&&m.active)section.append(peopleEl('p','people-warning','Departed — review active access'));
@@ -657,7 +657,7 @@ function renderPeople(){
  for(const label of ['Person',...columns.map(c=>c.name),'Login','Actions']){const th=peopleEl('th','',label);th.scope='col';head.append(th)}
  const body=table.createTBody();
  for(const p of rows){const row=body.insertRow(),identity=row.insertCell();identity.className='r3-identity-cell';const person=peopleAction('',()=>openPeopleDetail(p),'r3-person-button');const info=peopleEl('span','r3-person-name',peopleName(p));person.append(peopleAvatar(p),info);person.title=peopleName(p);identity.append(person);
- for(const c of columns){const cell=row.insertCell(),m=(p.memberships||[]).find(x=>x.subsidiary_id===c.id);if(!m){cell.append(peopleEl('span','r3-no-membership','—'));continue}const status=m.active?(m.employment_status==='departed'?' warning':' active'):' inactive';const b=peopleAction(peopleMembershipLabel(m),()=>openPeopleDetail(p,c.id),'r3-membership-chip'+status);b.title=c.name+' · '+peopleMembershipLabel(m)+(m.primary_subsidiary?' · Primary subsidiary':'');b.setAttribute('aria-label',peopleName(p)+' · '+b.title);cell.append(b)}
+ for(const c of columns){const cell=row.insertCell(),m=(p.memberships||[]).find(x=>x.subsidiary_id===c.id);if(!m){cell.append(peopleEl('span','r3-no-membership','Not assigned'));continue}const status=m.active?(m.employment_status==='departed'?' warning':' active'):' inactive';const b=peopleAction(peopleMembershipLabel(m),()=>openPeopleDetail(p,c.id),'r3-membership-chip'+status);b.title=c.name+' · '+peopleMembershipLabel(m)+(!m.active?' · Disabled membership record retained':m.primary_subsidiary?' · Primary subsidiary':'');b.setAttribute('aria-label',peopleName(p)+' · '+b.title);cell.append(b)}
  const login=row.insertCell();login.append(peopleEl('span',p.login_exists?'people-state active':'people-state',p.login_exists?'Registered':'Not registered'));
  const actions=row.insertCell();actions.append(peopleAction('Manage',()=>openPeopleDetail(p),'r3-row-action'));
  }
