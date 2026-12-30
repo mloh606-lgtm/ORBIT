@@ -2363,11 +2363,26 @@ async function cloudOpen(){
     console.error('Orbit cloud login',err);
   }finally{cloudOpening=false}
 }
+async function orbitRecoverPassword(cfg){
+ const h=new URLSearchParams(location.hash.slice(1));
+ if(h.get('type')!=='recovery')return false;
+ const access_token=h.get('access_token'),refresh_token=h.get('refresh_token');
+ history.replaceState(null,'',location.pathname);
+ const recovery=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{storageKey:'orbit-recovery-isolated',persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+ const screen=document.createElement('div');screen.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#f5f4fa;display:grid;place-items:center;padding:20px;overflow:auto';
+ screen.innerHTML='<section style="background:white;color:#25213a;padding:28px;border-radius:12px;width:min(100%,420px);box-sizing:border-box"><h1>Set new password</h1><p>Your new password applies to ORBIT and Inner Compass. Your authenticator remains required.</p><form><label>New password<input style="display:block;width:100%;margin:8px 0 16px" name="password" type="password" autocomplete="new-password" minlength="12" required></label><label>Confirm password<input style="display:block;width:100%;margin:8px 0 16px" name="confirm" type="password" autocomplete="new-password" minlength="12" required></label><button type="submit" disabled>Update password</button></form><p role="status"></p><a href="./index.html">Back to ORBIT</a> · <a href="https://mloh606-lgtm.github.io/inner-compass-demo/secure.html">Inner Compass</a></section>';
+ document.body.append(screen);const form=screen.querySelector('form'),status=screen.querySelector('[role=status]'),button=form.querySelector('button');
+ if(!access_token||!refresh_token){status.textContent='Invalid or expired recovery link. Request a fresh link.';return true}
+ try{const result=await recovery.auth.setSession({access_token,refresh_token});if(result.error)throw result.error;button.disabled=false}catch(e){status.textContent='Recovery link could not be verified. Request a fresh link.';return true}
+ form.onsubmit=async e=>{e.preventDefault();const f=new FormData(form);if(f.get('password')!==f.get('confirm')){status.textContent='Passwords do not match.';return}button.disabled=true;try{const result=await recovery.auth.updateUser({password:f.get('password')});if(result.error)throw result.error;await recovery.auth.signOut({scope:'local'});form.remove();status.textContent='Password updated. Sign in again using your new password.'}catch(e){status.textContent=e.message||'Password update failed.';button.disabled=false}};
+ return true;
+}
 async function cloudBoot(){
   const cfg=window.ORBIT_CONFIG||{};
   if(!/^https:\/\/[\w.-]+\.supabase\.co\/?$/.test(cfg.url||'')||!cfg.publishableKey||cfg.publishableKey.startsWith('PASTE_')||!window.supabase){
     cloudAuthForm('setup');return;
   }
+  if(await orbitRecoverPassword(cfg))return;
   cloudClient=window.supabase.createClient(cfg.url,cfg.publishableKey,{
     auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},
     db:{retry:false} // application owns revision-safe retry and backoff
